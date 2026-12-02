@@ -1,0 +1,938 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Trabajadores\Expediente;
+use App\Models\DatosEppTr;
+use App\Models\EquipoSeguridad;
+use App\Models\EppAsignado;
+use App\Models\EstadoCivil;
+use App\Models\Gerencia;
+use App\Models\InventarioEpp;
+use App\Models\Parentesco;
+use App\Models\Departamento;
+use App\Models\Obra;
+use App\Models\Puesto;
+use App\Models\TipoUsuarioCh;
+use App\Models\TipoSangre;
+use App\Models\Trabajador;
+use App\Models\User;
+use App\Support\AccessControl;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class TrabajadorExpedienteTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_guest_and_unknown_worker_cannot_open_an_expediente(): void
+    {
+        $trabajador = Trabajador::factory()->create();
+        $this->get(route('trabajadores.expediente', $trabajador))
+            ->assertRedirect(route('login'));
+
+        $unauthorizedUser = User::factory()->create();
+        $this->actingAs($unauthorizedUser)
+            ->get(route('trabajadores.expediente', $trabajador))
+            ->assertForbidden();
+
+        $this->actingAs(User::factory()->create())
+            ->get('/trabajadores/999999/expediente')
+            ->assertNotFound();
+    }
+
+    public function test_expediente_shows_worker_header_and_only_authorized_navigation(): void
+    {
+        $trabajador = Trabajador::factory()->create([
+            'nt' => 'NT-EXP-100',
+            'nombre' => 'Ana',
+            'apellido_paterno' => 'Ramírez',
+            'apellido_materno' => 'López',
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'contratos' => ['view'],
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('trabajadores.expediente', $trabajador))
+            ->assertOk()
+            ->assertSee('NT-EXP-100');
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->assertSee('NT-EXP-100')
+            ->assertSee('Ana Ramírez López')
+            ->assertSee('CURP')
+            ->assertSee('Datos generales')
+            ->assertSee('Contratos')
+            ->assertDontSee('Información personal')
+            ->assertDontSee('Domicilio');
+    }
+
+    public function test_worker_without_section_view_permission_cannot_open_that_section(): void
+    {
+        $trabajador = Trabajador::factory()->create();
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'informacion_personal' => ['create'],
+        ]);
+        $trabajador->informacionPersonal()->create([
+            'estado_civil_id' => EstadoCivil::factory()->create()->id,
+            'celular' => '5551234567',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->assertDontSee('Evaluaciones clínicas');
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->assertDontSee('Información personal')
+            ->assertDontSee('5551234567');
+
+        $this->actingAs($user)
+            ->get(route('trabajadores.expediente', ['trabajador' => $trabajador, 'seccion' => 'informacion-personal']))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->get(route('trabajadores.expediente', [
+                'trabajador' => $trabajador,
+                'seccion' => 'evaluaciones-clinicas',
+                'evaluacion' => 1,
+            ]))
+            ->assertForbidden();
+    }
+
+    public function test_clinical_evaluation_detail_shows_all_recorded_fields_for_authorized_users(): void
+    {
+        $worker = Trabajador::factory()->create([
+            'nt' => 'NT-CLINICAL-DETAIL',
+            'nombre' => 'Elena',
+            'apellido_paterno' => 'Mora',
+            'curp' => 'MORA900101MCHXXX01',
+        ]);
+        $evaluation = $worker->evaluacionesClinicas()->create([
+            'tipo_examen' => 'Ingreso',
+            'fecha_evaluacion' => '2026-04-03',
+            'peso' => '68.50',
+            'talla' => '172.00',
+            'imc' => '23.12',
+            'tas' => '118',
+            'tad' => '79',
+            'glucosa' => '99.50',
+            'colesterol' => '188.10',
+            'trigliceridos' => '101.20',
+            'urea' => '26.30',
+            'hemoglobina' => '13.80',
+            'usa_lentes' => true,
+            'disminucion_visual' => false,
+            'alergias' => false,
+            'tipo_alergias' => null,
+            'caso_especial' => 'Caso registrado',
+            'descripcion_caso' => true,
+            'apto_ta' => true,
+            'apto_er' => false,
+            'apto_ec' => true,
+            'apto_cm' => false,
+            'apto_v' => true,
+            'apto_cs' => false,
+            'radiografia' => 'Texto de radiografía registrado',
+            'descripcion' => 'Descripción clínica registrada',
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'clinicos' => ['view'],
+        ]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'evaluaciones-clinicas')
+            ->assertSee('Evaluaciones clínicas')
+            ->assertSee('03/04/2026')
+            ->assertSee('Ingreso')
+            ->assertSee('Ver evaluación')
+            ->call('openClinicalEvaluation', $evaluation->id)
+            ->assertSee('NT-CLINICAL-DETAIL')
+            ->assertSee('MORA900101MCHXXX01')
+            ->assertSee('Elena Mora')
+            ->assertSee('Datos de evaluación')
+            ->assertSee('Mediciones registradas')
+            ->assertSee('Resultados de laboratorio registrados')
+            ->assertSee('Indicadores y datos registrados')
+            ->assertSee('Aptitudes registradas')
+            ->assertSee('Estudios y descripción registrados')
+            ->assertSee('Tipo de examen')
+            ->assertSee('Fecha de evaluación')
+            ->assertSee('Peso')
+            ->assertSee('Talla')
+            ->assertSee('IMC')
+            ->assertSee('TAS')
+            ->assertSee('TAD')
+            ->assertSee('Glucosa')
+            ->assertSee('Colesterol')
+            ->assertSee('Triglicéridos')
+            ->assertSee('Urea')
+            ->assertSee('Hemoglobina')
+            ->assertSee('Usa lentes')
+            ->assertSee('Disminución visual')
+            ->assertSee('Alergias')
+            ->assertSee('Tipo de alergias')
+            ->assertSee('Caso especial')
+            ->assertSee('Descripción del caso (indicador)')
+            ->assertSee('Apto TA')
+            ->assertSee('Apto ER')
+            ->assertSee('Apto EC')
+            ->assertSee('Apto CM')
+            ->assertSee('Apto V')
+            ->assertSee('Apto CS')
+            ->assertSee('Radiografía')
+            ->assertSee('Descripción')
+            ->assertSee('68.50')
+            ->assertSee('172.00')
+            ->assertSee('23.12')
+            ->assertSee('118')
+            ->assertSee('79')
+            ->assertSee('99.50')
+            ->assertSee('188.10')
+            ->assertSee('101.20')
+            ->assertSee('26.30')
+            ->assertSee('13.80')
+            ->assertSee('Usa lentes')
+            ->assertSee('Sí')
+            ->assertSee('No')
+            ->assertSee('Tipo de alergias')
+            ->assertSee('Caso registrado')
+            ->assertSee('Descripción del caso (indicador)')
+            ->assertSee('Texto de radiografía registrado')
+            ->assertSee('Descripción clínica registrada')
+            ->assertSee('03/04/2026')
+            ->assertSee('—');
+
+        $this->assertDatabaseCount('clinicos', 1);
+        $this->assertDatabaseCount('trabajadors', 1);
+    }
+
+    public function test_clinical_section_uses_existing_policy_and_can_open_selected_record_from_safe_query_parameters(): void
+    {
+        $worker = Trabajador::factory()->create([
+            'nt' => 'NT-CLINICAL-URL',
+            'foto_path' => null,
+        ]);
+        $evaluation = $worker->evaluacionesClinicas()->create([
+            'tipo_examen' => 'Periódico',
+            'fecha_evaluacion' => '2026-11-26',
+            'peso' => '70.00',
+            'talla' => '170.00',
+            'imc' => '24.22',
+            'tas' => '120',
+            'tad' => '80',
+            'glucosa' => '90.00',
+            'colesterol' => '180.00',
+            'trigliceridos' => '120.00',
+            'urea' => '25.00',
+            'hemoglobina' => '14.00',
+            'usa_lentes' => false,
+            'disminucion_visual' => false,
+            'alergias' => false,
+            'descripcion_caso' => false,
+            'apto_ta' => true,
+            'apto_er' => true,
+            'apto_ec' => true,
+            'apto_cm' => true,
+            'apto_v' => true,
+            'apto_cs' => true,
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'clinicos' => ['view'],
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('trabajadores.expediente', [
+                'trabajador' => $worker,
+                'seccion' => 'evaluaciones-clinicas',
+                'origen' => 'laboratorio',
+                'evaluacion' => $evaluation->id,
+            ]))
+            ->assertOk()
+            ->assertSee('Evaluación clínica #'.$evaluation->id)
+            ->assertSee('26/11/2026')
+            ->assertSee('Sin fotografía')
+            ->assertSee(route('laboratorio.inicio'));
+
+        $otherWorker = Trabajador::factory()->create();
+        $this->actingAs($user)
+            ->get(route('trabajadores.expediente', [
+                'trabajador' => $otherWorker,
+                'seccion' => 'evaluaciones-clinicas',
+                'evaluacion' => $evaluation->id,
+            ]))
+            ->assertNotFound();
+
+        $this->actingAs($user)
+            ->get(route('trabajadores.expediente', [
+                'trabajador' => $worker,
+                'origen' => 'https://example.invalid',
+            ]))
+            ->assertOk()
+            ->assertSee(route('trabajadores.index'))
+            ->assertDontSee('example.invalid');
+    }
+
+    public function test_one_to_one_sections_show_empty_state_and_create_option_only_when_allowed(): void
+    {
+        $trabajador = Trabajador::factory()->create();
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'informacion_personal' => ['view', 'create'],
+            'domicilios' => ['view'],
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->call('selectSection', 'informacion-personal')
+            ->assertSee('No hay información registrada.')
+            ->assertDontSee('Agregar (próximamente)')
+            ->assertDontSee('Editar información');
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->call('selectSection', 'domicilio')
+            ->assertSee('No hay información registrada.')
+            ->assertDontSee('Agregar (próximamente)');
+    }
+
+    public function test_existing_one_to_one_section_shows_its_data_and_update_option(): void
+    {
+        $trabajador = Trabajador::factory()->create();
+        $estadoCivil = EstadoCivil::factory()->create(['nombre' => 'Soltero']);
+        $trabajador->informacionPersonal()->create([
+            'estado_civil_id' => $estadoCivil->id,
+            'celular' => '5559876543',
+            'correo' => 'ana@example.test',
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'informacion_personal' => ['view', 'update'],
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->call('selectSection', 'informacion-personal')
+            ->assertSee('Soltero')
+            ->assertSee('5559876543')
+            ->assertDontSee('Editar información')
+            ->assertDontSee('Agregar (próximamente)');
+    }
+
+    public function test_existing_one_to_one_section_hides_edit_option_without_update_permission(): void
+    {
+        $trabajador = Trabajador::factory()->create();
+        $estadoCivil = EstadoCivil::factory()->create();
+        $trabajador->informacionPersonal()->create([
+            'estado_civil_id' => $estadoCivil->id,
+            'celular' => '5551234567',
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'informacion_personal' => ['view'],
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->call('selectSection', 'informacion-personal')
+            ->assertSee('5551234567')
+            ->assertDontSee('Editar (próximamente)')
+            ->assertDontSee('Agregar (próximamente)');
+    }
+
+    public function test_has_many_sections_show_record_ids_and_pagination(): void
+    {
+        $trabajador = Trabajador::factory()->create();
+        $oldestContract = $trabajador->contratos()->create([
+            'tipo' => 'Indeterminado',
+            'fecha_inicio' => '2026-01-01',
+            'fecha_termino' => '2026-12-31',
+        ]);
+        $latestContract = null;
+        foreach (range(1, 10) as $number) {
+            $latestContract = $trabajador->contratos()->create([
+                'tipo' => "Temporal {$number}",
+                'fecha_inicio' => '2026-02-01',
+                'fecha_termino' => '2026-11-30',
+            ]);
+        }
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'contratos' => ['view'],
+        ]);
+
+        $component = Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $trabajador])
+            ->call('selectSection', 'contratos')
+            ->assertSee('Temporal 10')
+            ->assertDontSee('Indeterminado')
+            ->assertSee('Término')
+            ->assertDontSee('>ID<');
+
+        $component->call('gotoPage', 2)
+            ->assertSee('Indeterminado')
+            ->assertDontSee('Temporal 10');
+    }
+
+    public function test_recruitment_directory_links_back_to_recruitment_and_keeps_new_worker_action(): void
+    {
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Reclutamiento');
+
+        $response = $this->actingAs($user)->get(route('trabajadores.index'));
+
+        $response->assertOk()
+            ->assertSee(route('reclutamiento.inicio'), false)
+            ->assertSee('Regresar a Reclutamiento')
+            ->assertSee('Nuevo trabajador');
+
+        Livewire::actingAs($user)->test(\App\Livewire\Trabajadores\Index::class)
+            ->call('startNewWorker')
+            ->assertSet('wizardOpen', true);
+    }
+
+    public function test_other_gerencias_return_to_their_own_start_and_expediente_back_stays_in_directory(): void
+    {
+        $user = $this->userWithRole(User::TIPO_CONSULTA, 'Sistemas');
+        $trabajador = Trabajador::factory()->create();
+
+        $this->actingAs($user)->get(route('trabajadores.index'))
+            ->assertOk()
+            ->assertSee(route('inicio'), false)
+            ->assertDontSee(route('reclutamiento.inicio'), false);
+
+        $this->actingAs($user)->get(route('trabajadores.expediente', $trabajador))
+            ->assertOk()
+            ->assertSee(route('trabajadores.index'), false)
+            ->assertDontSee(route('reclutamiento.inicio'), false);
+    }
+
+    public function test_general_section_shows_current_place_text_and_valid_or_missing_photo(): void
+    {
+        Storage::fake('public');
+        $photoPath = 'trabajadores/fotos/worker.jpg';
+        Storage::disk('public')->put($photoPath, 'photo');
+        $worker = Trabajador::factory()->create([
+            'lugar_nacimiento' => 'Sombrerete, Zac.',
+            'foto_path' => $photoPath,
+        ]);
+        $user = $this->userWithPermissions(['trabajadores' => ['view']]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->assertSee('Sombrerete, Zac.')
+            ->assertSee('Tipo de sangre')
+            ->assertSee(asset('storage/'.$photoPath), false)
+            ->assertDontSee('lugarNacimiento');
+
+        Storage::disk('public')->delete($photoPath);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker->fresh()])
+            ->assertSee('Sin fotografía');
+
+        $workerWithoutPhoto = Trabajador::factory()->create(['foto_path' => null]);
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $workerWithoutPhoto])
+            ->assertSee('Sin fotografía');
+    }
+
+    public function test_authorized_recruitment_can_see_wizard_sections_and_all_related_values(): void
+    {
+        $worker = Trabajador::factory()->create([
+            'lugar_nacimiento' => 'Sombrerete, Zac.',
+        ]);
+        $status = EstadoCivil::factory()->create(['nombre' => 'Casado']);
+        $worker->informacionPersonal()->create([
+            'estado_civil_id' => $status->id,
+            'nombre_conyuge' => 'Cónyuge Ejemplo',
+            'celular' => '6141111111',
+            'telefono' => '6142222222',
+            'correo' => 'persona@example.test',
+            'licencia_conducir' => true,
+            'tipo_licencia' => 'Chofer',
+        ]);
+        $worker->domicilio()->create([
+            'direccion' => 'Calle Uno',
+            'colonia' => 'Centro',
+            'municipio' => 'Zacatecas',
+            'cp' => '98000',
+        ]);
+        $parentesco = Parentesco::query()->create(['nombre' => 'Madre']);
+        $worker->contactosEmergencia()->create([
+            'parentesco_id' => $parentesco->id,
+            'emergencia_c' => 'Contacto de emergencia',
+            'telefono_emergencia' => '6143333333',
+        ]);
+        $worker->escolaridades()->create([
+            'escolaridad' => 'Licenciatura',
+            'profesion' => 'Ingeniería',
+            'doc_profecion' => 'Título',
+            'matricula_cp' => 'CED-123',
+            'estudia' => 'no',
+            'estudia_algo' => null,
+            'becas_escolares' => null,
+            'grado_escolar' => 'Titulado',
+        ]);
+        $worker->dependientesFamiliares()->create([
+            'parentesco_id' => $parentesco->id,
+            'nombre' => 'Dependiente',
+            'apellido_paterno' => 'Ejemplo',
+            'apellido_materno' => 'Uno',
+            'sexo' => 'mujer',
+            'curp' => 'ABCD120101HCHRRR01',
+            'es_beneficiario' => true,
+        ]);
+        $worker->historialLaboral()->create([
+            'gerencia_id' => Gerencia::query()->create(['nombre' => 'Reclutamiento'])->id,
+            'departamento_id' => Departamento::query()->create(['nombre' => 'Atracción'])->id,
+            'puesto_id' => Puesto::query()->create(['nombre' => 'Reclutador'])->id,
+            'obra_id' => Obra::query()->create(['nombre' => 'Obra Zacatecas'])->id,
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => null,
+            'salario_base' => '18000',
+            'salario_diario' => '600',
+            'registro_patronal' => 'REG-EXP-001',
+            'activo' => true,
+            'correo_laboral' => 'laboral@example.test',
+        ]);
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Reclutamiento');
+
+        $component = Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->assertSee('Datos generales')
+            ->assertSee('Información personal')
+            ->assertSee('Domicilio')
+            ->assertSee('Contactos de emergencia')
+            ->assertSee('Escolaridad')
+            ->assertSee('Dependientes familiares')
+            ->assertSee('Historial laboral');
+
+        $component->call('selectSection', 'informacion-personal')
+            ->assertSee('Casado')
+            ->assertSee('Cónyuge Ejemplo')
+            ->assertSee('Sí');
+
+        $component->call('selectSection', 'domicilio')
+            ->assertSee('Calle Uno')
+            ->assertSee('98000');
+
+        $component->call('selectSection', 'contactos-emergencia')
+            ->assertSee('Madre')
+            ->assertSee('Contacto de emergencia');
+
+        $component->call('selectSection', 'escolaridad')
+            ->assertSee('Título')
+            ->assertSee('Matrícula / cédula')
+            ->assertSee('No');
+
+        $component->call('selectSection', 'dependientes-familiares')
+            ->assertSee('ABCD120101HCHRRR01')
+            ->assertSee('Sí');
+
+        $component->call('selectSection', 'historial-laboral')
+            ->assertSee('Reclutador')
+            ->assertSee('Atracción')
+            ->assertSee('Obra Zacatecas')
+            ->assertSee('REG-EXP-001')
+            ->assertSee('Salario base')
+            ->assertSee('Salario diario')
+            ->assertSee('18000.00')
+            ->assertSee('600.00')
+            ->assertSee('laboral@example.test')
+            ->assertSee('Activo almacenado')
+            ->assertSee('Vigencia calculada')
+            ->assertSee('Activo')
+            ->assertDontSee('>ID<');
+    }
+
+    public function test_authorized_edit_updates_worker_and_single_relations_and_enforces_worker_policy(): void
+    {
+        Storage::fake('public');
+        $worker = Trabajador::factory()->create();
+        $status = EstadoCivil::factory()->create(['nombre' => 'Soltero']);
+        $worker->informacionPersonal()->create([
+            'estado_civil_id' => $status->id,
+            'celular' => '6140000000',
+        ]);
+        $worker->domicilio()->create([
+            'direccion' => 'Inicial',
+            'colonia' => 'Centro',
+            'municipio' => 'Chihuahua',
+            'cp' => '31000',
+        ]);
+        $authorized = $this->userWithPermissions([
+            'trabajadores' => ['view', 'update'],
+            'informacion_personal' => ['view', 'update'],
+            'domicilios' => ['view', 'update'],
+        ]);
+
+        $component = Livewire::actingAs($authorized)
+            ->test(Expediente::class, ['trabajador' => $worker])
+            ->assertSee('Editar información')
+            ->call('editInformation')
+            ->assertSet('editingInformation', true)
+            ->set('editForm.nombre', 'Nombre actualizado')
+            ->set('editForm.lugar_nacimiento', 'Sombrerete, Zac.')
+            ->set('editForm.celular', '6149999999')
+            ->set('editForm.direccion', 'Dirección actualizada')
+            ->call('saveInformation')
+            ->assertHasNoErrors()
+            ->assertSet('editingInformation', false);
+
+        $this->assertSame('Nombre actualizado', $worker->fresh()->nombre);
+        $this->assertSame('Sombrerete, Zac.', $worker->fresh()->lugar_nacimiento);
+        $this->assertSame('6149999999', $worker->fresh()->informacionPersonal->celular);
+        $this->assertSame('Dirección actualizada', $worker->fresh()->domicilio->direccion);
+        $this->assertSame(1, $worker->informacionPersonal()->count());
+        $this->assertSame(1, $worker->domicilio()->count());
+
+        $unauthorized = $this->userWithRole(User::TIPO_CONSULTA, 'Sistemas');
+        Livewire::actingAs($unauthorized)->test(Expediente::class, ['trabajador' => $worker])
+            ->assertDontSee('Editar información')
+            ->call('editInformation')
+            ->assertForbidden();
+
+        Livewire::actingAs($unauthorized)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('saveInformation')
+            ->assertForbidden();
+    }
+
+    public function test_photo_edit_preserves_old_file_on_failure_and_replaces_it_after_success(): void
+    {
+        Storage::fake('public');
+        $oldPhotoPath = 'trabajadores/fotos/old-photo.png';
+        Storage::disk('public')->put($oldPhotoPath, 'old photo');
+        $worker = Trabajador::factory()->create(['foto_path' => $oldPhotoPath]);
+        $status = EstadoCivil::factory()->create();
+        $worker->informacionPersonal()->create(['estado_civil_id' => $status->id]);
+        $worker->domicilio()->create([
+            'direccion' => 'Inicial',
+            'colonia' => 'Centro',
+            'municipio' => 'Chihuahua',
+            'cp' => '31000',
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view', 'update'],
+            'informacion_personal' => ['update'],
+            'domicilios' => ['update'],
+        ]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('editInformation')
+            ->assertSee('Fotografía actual')
+            ->assertSee('Reemplazar fotografía')
+            ->assertSee(asset('storage/'.$oldPhotoPath), false)
+            ->call('saveInformation')
+            ->assertHasNoErrors();
+
+        $this->assertSame($oldPhotoPath, $worker->fresh()->foto_path);
+        Storage::disk('public')->assertExists($oldPhotoPath);
+
+        DB::statement(
+            "CREATE TRIGGER fail_worker_update BEFORE UPDATE ON trabajadors BEGIN SELECT RAISE(FAIL, 'worker update failed'); END"
+        );
+
+        try {
+            Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+                ->call('editInformation')
+                ->set('editPhoto', $this->pngUpload())
+                ->call('saveInformation');
+            $this->fail('The database transaction should fail.');
+        } catch (\Illuminate\Database\QueryException) {
+            $this->assertSame($oldPhotoPath, $worker->fresh()->foto_path);
+            Storage::disk('public')->assertExists($oldPhotoPath);
+            $this->assertSame([$oldPhotoPath], Storage::disk('public')->allFiles('trabajadores/fotos'));
+        }
+
+        DB::statement('DROP TRIGGER fail_worker_update');
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('editInformation')
+            ->set('editPhoto', $this->pngUpload())
+            ->call('saveInformation')
+            ->assertHasNoErrors();
+
+        $newPhotoPath = $worker->fresh()->foto_path;
+        $this->assertNotSame($oldPhotoPath, $newPhotoPath);
+        $this->assertStringStartsWith('trabajadores/fotos/', $newPhotoPath);
+        Storage::disk('public')->assertMissing($oldPhotoPath);
+        Storage::disk('public')->assertExists($newPhotoPath);
+    }
+
+    private function userWithRole(string $role, string $gerencia): User
+    {
+        $user = User::factory()->create([
+            'email' => 'systems-test-'.$gerencia.'-'.$role.'@example.test',
+            'gerencia_id' => Gerencia::query()->firstOrCreate(['nombre' => $gerencia])->id,
+            'tipo_usuario_id' => TipoUsuarioCh::query()->firstOrCreate(['nombre' => $role])->id,
+        ]);
+
+        return $user;
+    }
+
+    public function test_each_authorized_expediente_section_loads_its_empty_state(): void
+    {
+        $trabajador = Trabajador::factory()->create();
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'informacion_personal' => ['view'],
+            'domicilios' => ['view'],
+            'historial_laboral' => ['view'],
+            'contratos' => ['view'],
+            'contactos_emergencia' => ['view'],
+            'dependientes_familiares' => ['view'],
+            'vacaciones' => ['view'],
+            'incapacidades' => ['view'],
+            'escolaridades' => ['view'],
+            'cursos' => ['view'],
+            'sanciones' => ['view'],
+            'clinicos' => ['view'],
+            'psicologias' => ['view'],
+            'equipos_asignados' => ['view'],
+            'epp_asignados' => ['view'],
+        ]);
+        $component = Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $trabajador]);
+
+        foreach ([
+            'informacion-personal',
+            'domicilio',
+            'historial-laboral',
+            'contratos',
+            'contactos-emergencia',
+            'dependientes-familiares',
+            'vacaciones',
+            'incapacidades',
+            'escolaridad',
+            'cursos',
+            'sanciones',
+            'evaluaciones-clinicas',
+            'evaluaciones-psicologicas',
+            'equipo-asignado',
+            'epp-asignado',
+        ] as $section) {
+            $component->call('selectSection', $section)
+                ->assertSee('No hay información registrada.');
+        }
+    }
+
+    public function test_epp_size_profile_shows_all_real_sizes_and_formats_null_values(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $worker->datosEppTr()->create([
+            'talla_zapatos' => '28',
+            'talla_overol' => 'CH',
+            'talla_camisa' => 'M',
+            'talla_pantalon' => null,
+            'talla_chaleco' => 'G',
+            'talla_guantes' => 'M',
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'epp_asignados' => ['view'],
+            'datos_epp_trs' => ['view'],
+        ]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertSee('Perfil de tallas EPP')
+            ->assertSee('Calzado')
+            ->assertSee('28')
+            ->assertSee('Overol')
+            ->assertSee('CH')
+            ->assertSee('Camisa')
+            ->assertSee('M')
+            ->assertSee('Pantalón')
+            ->assertSee('Chaleco')
+            ->assertSee('G')
+            ->assertSee('Guantes')
+            ->assertSee('—');
+    }
+
+    public function test_epp_section_shows_empty_profile_without_creating_one(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'epp_asignados' => ['view'],
+            'datos_epp_trs' => ['view'],
+        ]);
+
+        $this->assertDatabaseCount('datos_epp_trs', 0);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertSee('Perfil de tallas EPP')
+            ->assertSee('No hay tallas registradas para este trabajador.');
+
+        $this->assertDatabaseCount('datos_epp_trs', 0);
+    }
+
+    public function test_current_worker_size_and_historical_epp_delivery_remain_independent(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $profile = $worker->datosEppTr()->create([
+            'talla_zapatos' => '28',
+        ]);
+        $equipment = EquipoSeguridad::query()->create([
+            'tipo_epp' => 'Botas históricas',
+            'talla_zapatos' => '27',
+            'talla_overol' => 'M',
+            'talla_camisa' => 'M',
+            'talla_pantalon' => '32',
+            'talla_chaleco' => 'M',
+            'fecha' => today()->toDateString(),
+            'talla_requerida' => 'zapatos',
+        ]);
+        $inventory = InventarioEpp::query()->create([
+            'equipo_seguridad_id' => $equipment->id,
+            'talla' => '27',
+            'existencia' => 0,
+        ]);
+        $assignment = $worker->asignacionesEpp()->create([
+            'equipo_epp_id' => $equipment->id,
+            'inventario_epp_id' => $inventory->id,
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'epp_asignados' => ['view'],
+            'datos_epp_trs' => ['view'],
+        ]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertSee('Perfil de tallas EPP')
+            ->assertSee('28')
+            ->assertSee('Historial de EPP asignado')
+            ->assertSee('Botas históricas')
+            ->assertSee('27');
+
+        $profile->update(['talla_zapatos' => '29']);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertSee('29')
+            ->assertSee('Botas históricas')
+            ->assertSee('27');
+
+        $this->assertDatabaseHas('epp_asignados', [
+            'id' => $assignment->id,
+            'inventario_epp_id' => $inventory->id,
+        ]);
+        $this->assertDatabaseHas('inventario_epps', [
+            'id' => $inventory->id,
+            'talla' => '27',
+        ]);
+    }
+
+    public function test_epp_size_profile_obeys_its_policy_and_epp_section_permission(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $worker->datosEppTr()->create(['talla_zapatos' => 'TALLA-PRIVADA']);
+
+        $assignmentOnlyUser = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'epp_asignados' => ['view'],
+        ]);
+        $assignmentOnlyUser->update(['email' => 'epp-assignment-only@example.test']);
+        Livewire::actingAs($assignmentOnlyUser)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertDontSee('Perfil de tallas EPP')
+            ->assertDontSee('TALLA-PRIVADA');
+
+        $userWithoutEppAccess = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'datos_epp_trs' => ['view'],
+        ]);
+        Livewire::actingAs($userWithoutEppAccess)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertForbidden()
+            ->assertDontSee('TALLA-PRIVADA');
+    }
+
+    public function test_epp_expediente_eager_loads_profile_and_assignment_relations(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $worker->datosEppTr()->create(['talla_zapatos' => '28']);
+        $equipment = EquipoSeguridad::query()->create([
+            'tipo_epp' => 'Botas con relaciones',
+            'talla_zapatos' => '27',
+            'talla_overol' => 'M',
+            'talla_camisa' => 'M',
+            'talla_pantalon' => '32',
+            'talla_chaleco' => 'M',
+            'fecha' => today()->toDateString(),
+            'talla_requerida' => 'zapatos',
+        ]);
+        $inventory = InventarioEpp::query()->create([
+            'equipo_seguridad_id' => $equipment->id,
+            'talla' => '27',
+            'existencia' => 2,
+        ]);
+        $worker->asignacionesEpp()->createMany([
+            ['equipo_epp_id' => $equipment->id, 'inventario_epp_id' => $inventory->id],
+            ['equipo_epp_id' => $equipment->id, 'inventario_epp_id' => $inventory->id],
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'epp_asignados' => ['view'],
+            'datos_epp_trs' => ['view'],
+        ]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertViewHas('sizeProfile', fn (?DatosEppTr $profile): bool => $profile?->talla_zapatos === '28')
+            ->assertViewHas('records', function ($records): bool {
+                return $records->count() === 2
+                    && $records->every(fn (EppAsignado $assignment): bool =>
+                        $assignment->relationLoaded('equipoSeguridad')
+                        && $assignment->relationLoaded('inventarioEpp')
+                    );
+            });
+    }
+
+    private function userWithPermissions(array $permissions): User
+    {
+        $user = User::factory()->create([
+            'email' => User::EMAIL_ADMIN_CENTRAL,
+            'gerencia_id' => Gerencia::query()->firstOrCreate(['nombre' => 'Admin'])->id,
+            'tipo_usuario_id' => TipoUsuarioCh::query()->firstOrCreate([
+                'nombre' => User::TIPO_ADMINISTRADOR,
+            ])->id,
+        ]);
+
+        foreach (AccessControl::MODULES as $module => $label) {
+            foreach (AccessControl::ACTIONS as $action => $actionLabel) {
+                $user->permissions()->create([
+                    'module' => $module,
+                    'action' => $action,
+                    'allowed' => false,
+                ]);
+            }
+        }
+
+        foreach ($permissions as $module => $actions) {
+            foreach ($actions as $action) {
+                $user->permissions()
+                    ->where('module', $module)
+                    ->where('action', $action)
+                    ->update(['allowed' => true]);
+            }
+        }
+
+        return $user;
+    }
+
+    private function pngUpload(): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent(
+            'worker.png',
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
+        );
+    }
+}

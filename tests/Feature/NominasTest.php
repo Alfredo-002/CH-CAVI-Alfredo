@@ -1,0 +1,545 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Nominas\Inicio;
+use App\Models\Contrato;
+use App\Models\Departamento;
+use App\Models\Gerencia;
+use App\Models\HistorialTrabajador;
+use App\Models\Incapacidad;
+use App\Models\Obra;
+use App\Models\Puesto;
+use App\Models\TipoUsuarioCh;
+use App\Models\Trabajador;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class NominasTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_guest_cannot_open_nominas(): void
+    {
+        $this->get('/nominas')->assertRedirect('/login');
+    }
+
+    public function test_only_users_in_nominas_gerencia_can_open_the_panel(): void
+    {
+        $nominasUser = $this->user();
+        $systemsUser = $this->user(User::TIPO_ADMINISTRADOR, 'Sistemas');
+
+        $this->actingAs($nominasUser)->get('/nominas')->assertOk();
+        $this->actingAs($systemsUser)->get('/nominas')->assertForbidden();
+    }
+
+    public function test_inicio_redirects_nominas_to_nominas_panel(): void
+    {
+        $this->actingAs($this->user())->get('/inicio')->assertRedirect('/nominas');
+    }
+
+    public function test_active_and_terminated_lists_use_each_workers_latest_effective_history(): void
+    {
+        $activeWorker = $this->worker([
+            'nt' => 'NT-ACTIVE-01',
+            'nombre' => 'Ana Activa',
+        ]);
+        $activeWorker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subYears(2)->toDateString(),
+            'fecha_fin' => today()->subYear()->toDateString(),
+            'activo' => false,
+        ]));
+        $activeHistory = $activeWorker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subMonths(2)->toDateString(),
+            'fecha_fin' => today()->addMonths(6)->toDateString(),
+            'activo' => true,
+            'salario_diario' => '650.00',
+        ]));
+
+        $terminatedWorker = $this->worker([
+            'nt' => 'NT-BAJA-01',
+            'nombre' => 'Beto Baja',
+        ]);
+        $previousActiveHistory = $terminatedWorker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subYears(2)->toDateString(),
+            'fecha_fin' => null,
+            'activo' => true,
+        ]));
+        $terminatedHistory = $terminatedWorker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subMonths(3)->toDateString(),
+            'fecha_fin' => today()->subMonth()->toDateString(),
+            'activo' => true,
+            'salario_diario' => '510.00',
+        ]));
+
+        $user = $this->user(User::TIPO_ADMINISTRADOR);
+
+        $activeList = Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'expedientes')
+            ->assertSee('Ana Activa')
+            ->assertDontSee('Beto Baja');
+
+        $activeList->assertViewHas('workers', function ($workers) use ($activeHistory): bool {
+            return $workers->total() === 1
+                && $workers->items()[0]->id === $activeHistory->id
+                && $workers->items()[0]->activo === true
+                && $workers->items()[0]->fecha_fin?->toDateString() === $activeHistory->fecha_fin->toDateString();
+        });
+
+        $terminatedList = Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'bajas')
+            ->assertSee('Beto Baja')
+            ->assertDontSee('Ana Activa');
+
+        $terminatedList->assertViewHas('terminatedWorkers', function ($workers) use ($terminatedHistory): bool {
+            return $workers->total() === 1
+                && $workers->items()[0]->id === $terminatedHistory->id
+                && $workers->items()[0]->fecha_fin !== null;
+        });
+
+        $this->assertTrue($previousActiveHistory->activo);
+        $this->assertNull($previousActiveHistory->fecha_fin);
+        $this->assertTrue($activeHistory->fresh()->activo);
+        $this->assertSame(
+            today()->addMonths(6)->toDateString(),
+            $activeHistory->fresh()->fecha_fin->toDateString(),
+        );
+        $this->assertNotNull($terminatedHistory->fecha_fin);
+    }
+
+    public function test_prior_active_history_does_not_make_a_later_termination_active(): void
+    {
+        $worker = $this->worker(['nt' => 'NT-REHIRE-01', 'nombre' => 'Reingreso Baja']);
+        $worker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subYears(2)->toDateString(),
+            'fecha_fin' => null,
+            'activo' => true,
+        ]));
+        $latest = $worker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subMonths(2)->toDateString(),
+            'fecha_fin' => today()->subMonth()->toDateString(),
+            'activo' => false,
+        ]));
+
+        $component = Livewire::actingAs($this->user())->test(Inicio::class)
+            ->call('openSection', 'bajas')
+            ->assertSee('Reingreso Baja')
+            ->assertDontSee('Expedientes activos');
+
+        $component->assertViewHas('terminatedWorkers', fn ($workers): bool =>
+            $workers->total() === 1 && $workers->items()[0]->id === $latest->id
+        );
+    }
+
+    public function test_expedientes_search_by_name(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nombre' => 'Nombre Encontrable', 'nt' => 'NT-NAME-01']);
+        $this->assertWorkerSearchReturns($worker, 'Nombre Encontrable');
+    }
+
+    public function test_expedientes_search_by_nt(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nombre' => 'Trabajador NT', 'nt' => 'NT-FIND-123']);
+        $this->assertWorkerSearchReturns($worker, 'NT-FIND-123');
+    }
+
+    public function test_expedientes_search_by_nss(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nombre' => 'Trabajador NSS', 'nt' => 'NT-NSS-01', 'nss' => '98765432109']);
+        $this->assertWorkerSearchReturns($worker, '98765432109');
+    }
+
+    public function test_expedientes_search_by_curp(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nombre' => 'Trabajador CURP', 'nt' => 'NT-CURP-01', 'curp' => 'CURPSEARCH00000001']);
+        $this->assertWorkerSearchReturns($worker, 'CURPSEARCH00000001');
+    }
+
+    public function test_expedientes_search_by_obra(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nombre' => 'Trabajador Obra', 'nt' => 'NT-OBRA-01'], [
+            'obra_id' => Obra::query()->firstOrCreate(['nombre' => 'Obra Busqueda Nóminas'])->id,
+        ]);
+        $this->assertWorkerSearchReturns($worker, 'Obra Busqueda Nóminas');
+    }
+
+    public function test_expedientes_search_by_puesto(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nombre' => 'Trabajador Puesto', 'nt' => 'NT-PUESTO-01'], [
+            'puesto_id' => Puesto::query()->firstOrCreate(['nombre' => 'Puesto Busqueda Nóminas'])->id,
+        ]);
+        $this->assertWorkerSearchReturns($worker, 'Puesto Busqueda Nóminas');
+    }
+
+    public function test_expedientes_and_bajas_use_independent_paginators(): void
+    {
+        for ($number = 1; $number <= 12; $number++) {
+            $this->workerWithActiveHistory(['nt' => sprintf('NT-N-%03d', $number)]);
+            $this->workerWithTerminatedHistory(['nt' => sprintf('NT-B-%03d', $number)]);
+        }
+
+        Livewire::actingAs($this->user())->test(Inicio::class)
+            ->set('perPage', 10)
+            ->call('openSection', 'expedientes')
+            ->call('nextPage', 'workersPage')
+            ->assertSet('paginators.workersPage', 2)
+            ->call('openSection', 'bajas')
+            ->assertSet('paginators.terminatedPage', 1)
+            ->call('nextPage', 'terminatedPage')
+            ->assertSet('paginators.workersPage', 1)
+            ->assertSet('paginators.terminatedPage', 2);
+    }
+
+    public function test_salary_is_taken_from_the_effective_history_when_history_policy_allows_it(): void
+    {
+        $worker = $this->worker(['nt' => 'NT-SALARY-01', 'nombre' => 'Salario Actual']);
+        $worker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subYear()->toDateString(),
+            'fecha_fin' => today()->subMonths(2)->toDateString(),
+            'activo' => false,
+            'salario_diario' => '300.00',
+        ]));
+        $latest = $worker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subMonth()->toDateString(),
+            'fecha_fin' => null,
+            'activo' => true,
+            'salario_diario' => '777.77',
+        ]));
+
+        Livewire::actingAs($this->user(User::TIPO_ADMINISTRADOR))->test(Inicio::class)
+            ->call('openSection', 'expedientes')
+            ->assertSee('777.77')
+            ->assertDontSee('300.00')
+            ->assertSee('Expedientes');
+
+        $this->assertSame('777.77', $latest->fresh()->salario_diario);
+    }
+
+    public function test_salary_is_not_loaded_or_shown_without_history_view_permission(): void
+    {
+        $this->workerWithActiveHistory([
+            'nt' => 'NT-SALARY-HIDDEN',
+            'nombre' => 'Salario Oculto',
+        ], ['salario_diario' => '888.88']);
+        $user = $this->user(User::TIPO_CONSULTA, 'Nóminas', [
+            'trabajadores' => ['view' => true],
+            'historial_laboral' => ['view' => false],
+        ]);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'expedientes')
+            ->assertSee('Salario Oculto')
+            ->assertDontSee('Salario diario')
+            ->assertDontSee('888.88')
+            ->assertViewHas('workers', fn ($workers): bool =>
+                ! array_key_exists('salario_diario', $workers->items()[0]->getAttributes())
+            );
+    }
+
+    public function test_worker_expediente_route_and_link_respect_trabajador_policy(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nt' => 'NT-POLICY-01', 'nombre' => 'Policy Nóminas']);
+        $user = $this->user(User::TIPO_CONSULTA, 'Nóminas', [
+            'trabajadores' => ['view' => false],
+        ]);
+
+        $this->actingAs($user)->get(route('trabajadores.expediente', $worker))->assertForbidden();
+        $this->actingAs($user)->get('/nominas')->assertOk()->assertDontSee('Expedientes');
+
+        $permitted = $this->user(User::TIPO_CONSULTA, 'Nóminas', [
+            'trabajadores' => ['view' => true],
+        ]);
+        $this->actingAs($permitted)->get(route('trabajadores.expediente', $worker))->assertOk();
+    }
+
+    public function test_incapacities_section_requires_policy_view_permission(): void
+    {
+        $user = $this->user(User::TIPO_CONSULTA, 'Nóminas', [
+            'incapacidades' => ['view' => false],
+        ]);
+
+        $this->actingAs($user)->get('/nominas')->assertOk()->assertDontSee('Incapacidades');
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'incapacidades')
+            ->assertForbidden();
+        $this->actingAs($user)->getJson('/api/incapacidades')->assertForbidden();
+    }
+
+    public function test_incapacities_can_be_created_and_updated_only_with_policy_permissions(): void
+    {
+        $worker = $this->worker(['nt' => 'NT-INCAP-01', 'nombre' => 'Persona Incapacidad']);
+        $user = $this->user(User::TIPO_ADMINISTRADOR, 'Nóminas', [
+            'trabajadores' => ['view' => true],
+            'incapacidades' => ['view' => true, 'create' => true, 'update' => true],
+        ]);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'incapacidades')
+            ->call('createIncapacity')
+            ->set('incapacityForm.trabajador_id', (string) $worker->id)
+            ->set('incapacityForm.tipo', 'Enfermedad general')
+            ->set('incapacityForm.fecha_inicio', today()->subDay()->toDateString())
+            ->set('incapacityForm.fecha_termino', today()->addDays(3)->toDateString())
+            ->call('saveIncapacity')
+            ->assertHasNoErrors()
+            ->assertDontSee('Registrar incapacidad');
+
+        $incapacity = Incapacidad::query()->sole();
+        $this->assertSame($worker->id, $incapacity->trabajador_id);
+        $this->assertSame('Enfermedad general', $incapacity->tipo);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'incapacidades')
+            ->call('editIncapacity', $incapacity->id)
+            ->set('incapacityForm.tipo', 'Riesgo de trabajo')
+            ->call('saveIncapacity')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Riesgo de trabajo', $incapacity->fresh()->tipo);
+    }
+
+    public function test_payroll_rejects_future_incapacity_start_dates(): void
+    {
+        $worker = $this->worker(['nt' => 'NT-INCAP-FUTURE-01']);
+        $user = $this->user(User::TIPO_ADMINISTRADOR);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'incapacidades')
+            ->call('createIncapacity')
+            ->set('incapacityForm.trabajador_id', (string) $worker->id)
+            ->set('incapacityForm.tipo', 'Enfermedad general')
+            ->set('incapacityForm.fecha_inicio', today()->addDay()->toDateString())
+            ->set('incapacityForm.fecha_termino', today()->addDays(3)->toDateString())
+            ->call('saveIncapacity')
+            ->assertHasErrors('incapacityForm.fecha_inicio');
+
+        $this->assertDatabaseCount('incapacidades', 0);
+    }
+
+    public function test_incapacity_history_keeps_finalized_records_with_search_and_period_filters(): void
+    {
+        $recentWorker = $this->worker([
+            'nt' => 'NT-INCAP-HISTORY-01',
+            'nombre' => 'Historial Reciente',
+            'curp' => 'CURPHISTORIAL0000001',
+        ]);
+        $recentWorker->incapacidades()->create([
+            'tipo' => 'Enfermedad general',
+            'fecha_inicio' => today()->subDays(20)->toDateString(),
+            'fecha_termino' => today()->subDays(15)->toDateString(),
+        ]);
+        $oldWorker = $this->worker([
+            'nt' => 'NT-INCAP-HISTORY-02',
+            'nombre' => 'Historial Antiguo',
+        ]);
+        $oldWorker->incapacidades()->create([
+            'tipo' => 'Accidente',
+            'fecha_inicio' => today()->subMonths(14)->toDateString(),
+            'fecha_termino' => today()->subMonths(13)->toDateString(),
+        ]);
+
+        $component = Livewire::actingAs($this->user())->test(Inicio::class)
+            ->call('openSection', 'historial-incapacidades')
+            ->assertSee('NT-INCAP-HISTORY-01')
+            ->assertDontSee('NT-INCAP-HISTORY-02')
+            ->assertSee('Finalizada')
+            ->set('search', 'CURPHISTORIAL0000001')
+            ->assertSee('Historial Reciente')
+            ->assertDontSee('Historial Antiguo')
+            ->set('incapacitiesPeriod', 'all')
+            ->set('search', 'NT-INCAP-HISTORY-02')
+            ->assertSee('Historial Antiguo');
+
+        $component->assertViewHas('incapacityHistory', fn ($records): bool => $records->total() === 1);
+        $this->assertDatabaseCount('incapacidades', 2);
+    }
+
+    public function test_payroll_dashboard_shows_active_finalized_and_twelve_month_statistics(): void
+    {
+        $worker = $this->workerWithActiveHistory([
+            'nt' => 'NT-INCAP-METRICS',
+            'nombre' => 'Métrica Incapacidad',
+        ]);
+        $worker->incapacidades()->create([
+            'tipo' => 'Enfermedad general',
+            'fecha_inicio' => today()->subDays(8)->toDateString(),
+            'fecha_termino' => today()->subDays(5)->toDateString(),
+        ]);
+        $worker->incapacidades()->create([
+            'tipo' => 'Riesgo de trabajo',
+            'fecha_inicio' => today()->subDays(1)->toDateString(),
+            'fecha_termino' => today()->addDays(3)->toDateString(),
+        ]);
+
+        Livewire::actingAs($this->user())->test(Inicio::class)
+            ->assertSee('Trabajadores activos')
+            ->assertSee('Incapacidades vigentes')
+            ->assertSee('Incapacidades finalizadas')
+            ->assertSee('Incapacidades de los últimos 12 meses')
+            ->assertViewHas('activeCount', 1)
+            ->assertViewHas('currentIncapacityCount', 1)
+            ->assertViewHas('finalizedIncapacityCount', 1)
+            ->assertViewHas('incapacityStatistics', function (array $statistics): bool {
+                return $statistics['incapacidades'] === 2
+                    && $statistics['dias'] === 6
+                    && $statistics['trabajadores'] === 1;
+            });
+    }
+
+    public function test_incapacity_edit_does_not_allow_update_without_viewing_the_record(): void
+    {
+        $worker = $this->worker(['nt' => 'NT-INCAP-02']);
+        $incapacity = $worker->incapacidades()->create([
+            'tipo' => 'Enfermedad general',
+            'fecha_inicio' => today()->subDay()->toDateString(),
+            'fecha_termino' => today()->addDays(2)->toDateString(),
+        ]);
+        $user = $this->user(User::TIPO_ADMINISTRADOR, 'Nóminas', [
+            'trabajadores' => ['view' => true],
+            'incapacidades' => ['view' => false, 'update' => true],
+        ]);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('editIncapacity', $incapacity->id)
+            ->assertForbidden();
+    }
+
+    public function test_existing_panel_routes_are_unchanged(): void
+    {
+        $cases = [
+            [
+                'user' => $this->centralAdmin(),
+                'expected' => '/admin',
+            ],
+            [
+                'user' => $this->user(User::TIPO_CONSULTA, 'Sistemas'),
+                'expected' => '/sistemas',
+            ],
+            [
+                'user' => $this->user(User::TIPO_CONSULTA, 'Psicología'),
+                'expected' => '/psicologia',
+            ],
+            [
+                'user' => $this->user(User::TIPO_CONSULTA, 'Reclutamiento'),
+                'expected' => '/reclutamiento',
+            ],
+            [
+                'user' => $this->user(User::TIPO_CONSULTA, 'Seguridad'),
+                'expected' => '/seguridad',
+            ],
+            [
+                'user' => $this->user(User::TIPO_CONSULTA, 'Nóminas'),
+                'expected' => '/nominas',
+            ],
+        ];
+
+        foreach ($cases as $case) {
+            $this->actingAs($case['user'])
+                ->get('/inicio')
+                ->assertRedirect($case['expected']);
+        }
+    }
+
+    public function test_reports_remain_marked_as_upcoming(): void
+    {
+        $this->actingAs($this->user())->get('/nominas')
+            ->assertOk()
+            ->assertSee('Reportes')
+            ->assertSee('Próximamente');
+    }
+
+    private function assertWorkerSearchReturns(Trabajador $worker, string $term): void
+    {
+        Livewire::actingAs($this->user())->test(Inicio::class)
+            ->call('openSection', 'expedientes')
+            ->set('search', $term)
+            ->assertSee($worker->nt);
+    }
+
+    private function user(
+        string $roleName = User::TIPO_CONSULTA,
+        string $gerenciaName = 'Nóminas',
+        array $permissions = [],
+    ): User {
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => $gerenciaName]);
+        $role = TipoUsuarioCh::query()->firstOrCreate(['nombre' => $roleName]);
+        $user = User::factory()->create([
+            'gerencia_id' => $gerencia->id,
+            'tipo_usuario_id' => $role->id,
+        ]);
+
+        foreach ($permissions as $module => $actions) {
+            foreach ($actions as $action => $allowed) {
+                $user->permissions()->create([
+                    'module' => $module,
+                    'action' => $action,
+                    'allowed' => $allowed,
+                ]);
+            }
+        }
+
+        return $user;
+    }
+
+    private function centralAdmin(): User
+    {
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => 'Admin']);
+        $role = TipoUsuarioCh::query()->firstOrCreate(['nombre' => User::TIPO_ADMINISTRADOR]);
+
+        return User::factory()->create([
+            'email' => 'adminusers@cavi.com',
+            'gerencia_id' => $gerencia->id,
+            'tipo_usuario_id' => $role->id,
+        ]);
+    }
+
+    private function worker(array $attributes = []): Trabajador
+    {
+        return Trabajador::factory()->create($attributes);
+    }
+
+    private function workerWithActiveHistory(array $workerAttributes = [], array $historyAttributes = []): Trabajador
+    {
+        return $this->workerWithHistory($workerAttributes, array_merge([
+            'fecha_inicio' => today()->subMonth()->toDateString(),
+            'fecha_fin' => null,
+            'activo' => true,
+        ], $historyAttributes));
+    }
+
+    private function workerWithTerminatedHistory(array $workerAttributes = [], array $historyAttributes = []): Trabajador
+    {
+        return $this->workerWithHistory($workerAttributes, array_merge([
+            'fecha_inicio' => today()->subMonths(2)->toDateString(),
+            'fecha_fin' => today()->subMonth()->toDateString(),
+            'activo' => false,
+        ], $historyAttributes));
+    }
+
+    private function workerWithHistory(array $workerAttributes = [], array $historyAttributes = []): Trabajador
+    {
+        $worker = $this->worker($workerAttributes);
+        $worker->historialLaboral()->create($this->historyData($historyAttributes));
+
+        return $worker;
+    }
+
+    private function historyData(array $overrides = []): array
+    {
+        return array_merge([
+            'departamento_id' => Departamento::query()->firstOrCreate(['nombre' => 'Operaciones'])->id,
+            'obra_id' => Obra::query()->firstOrCreate(['nombre' => 'Obra Norte'])->id,
+            'puesto_id' => Puesto::query()->firstOrCreate(['nombre' => 'Operador'])->id,
+            'gerencia_id' => Gerencia::query()->firstOrCreate(['nombre' => 'Nóminas'])->id,
+            'fecha_inicio' => today()->subMonth()->toDateString(),
+            'fecha_fin' => null,
+            'salario_base' => '18000.00',
+            'salario_diario' => '600.00',
+            'registro_patronal' => 'REG-001',
+            'activo' => true,
+            'correo_laboral' => null,
+        ], $overrides);
+    }
+}

@@ -1,0 +1,347 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Admin\Usuarios;
+use App\Livewire\Usuarios\Permissions;
+use App\Models\Gerencia;
+use App\Models\TipoUsuarioCh;
+use App\Models\Trabajador;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class AdminUsuariosTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_guest_and_non_central_accounts_cannot_open_admin_routes(): void
+    {
+        $this->get('/admin')->assertRedirect('/login');
+        $this->get('/admin/usuarios')->assertRedirect('/login');
+
+        $this->seed();
+        $users = [
+            $this->createUser(User::TIPO_CONSULTA, 'Sistemas'),
+            $this->createUser(User::TIPO_RECURSOS_HUMANOS, 'Sistemas'),
+            $this->createUser(User::TIPO_ADMINISTRADOR, 'Sistemas'),
+            $this->createUser(User::TIPO_ADMINISTRADOR, 'Psicología'),
+            $this->createUser(User::TIPO_ADMINISTRADOR, 'Reclutamiento'),
+        ];
+
+        foreach ($users as $user) {
+            foreach (['/admin', '/admin/usuarios'] as $path) {
+                $this->actingAs($user)->get($path)->assertForbidden();
+            }
+        }
+    }
+
+    public function test_central_admin_can_open_admin_routes_and_users_route_shows_users_section(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+
+        $this->actingAs($admin)->get('/admin')
+            ->assertOk()
+            ->assertSee('Inicio administrativo');
+        $this->actingAs($admin)->get('/admin/usuarios')
+            ->assertOk()
+            ->assertSee('Consulta, creación y edición de cuentas autorizadas.');
+
+        Livewire::actingAs($admin)->test(Usuarios::class)
+            ->set('search', 'admin')
+            ->set('perPage', 25)
+            ->assertHasNoErrors()
+            ->assertSee($admin->name);
+    }
+
+    public function test_admin_expedientes_show_workers_without_operational_registration_action(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $worker = Trabajador::factory()->create([
+            'nombre' => 'Empleado Global',
+        ]);
+
+        Livewire::actingAs($admin)->test(Usuarios::class)
+            ->call('openSection', 'expedientes')
+            ->assertSee('Empleado Global')
+            ->assertDontSee('Nuevo trabajador');
+
+        $this->assertDatabaseCount('trabajadors', 1);
+        $this->assertDatabaseHas('trabajadors', [
+            'id' => $worker->id,
+            'nombre' => 'Empleado Global',
+        ]);
+    }
+
+    public function test_central_admin_can_create_users_with_required_catalog_fields_and_hashed_password(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => 'Sistemas']);
+        $tipo = TipoUsuarioCh::query()->where('nombre', User::TIPO_CONSULTA)->firstOrFail();
+
+        Livewire::actingAs($admin)->test(Usuarios::class)
+            ->call('create')
+            ->set('form.name', 'Nueva Consulta')
+            ->set('form.usuario', 'consulta01')
+            ->set('form.email', 'Consulta@Example.test')
+            ->set('form.gerencia_id', $gerencia->id)
+            ->set('form.tipo_usuario_id', $tipo->id)
+            ->set('form.password', 'contraseña-segura-2026')
+            ->set('form.password_confirmation', 'contraseña-segura-2026')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $user = User::query()->where('usuario', 'consulta01')->firstOrFail();
+        $this->assertSame('consulta@example.test', $user->email);
+        $this->assertTrue(Hash::check('contraseña-segura-2026', $user->password));
+        $this->assertSame($gerencia->id, $user->gerencia_id);
+        $this->assertSame($tipo->id, $user->tipo_usuario_id);
+    }
+
+    public function test_create_validates_catalogs_unique_fields_password_confirmation_and_reserved_admin_email(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+
+        Livewire::actingAs($admin)->test(Usuarios::class)->call('create')
+            ->set('form.name', 'Sin datos')
+            ->set('form.usuario', $admin->usuario)
+            ->set('form.email', 'AdminUsers@cavi.com')
+            ->set('form.password', 'contraseña-segura-2026')
+            ->set('form.password_confirmation', 'diferente')
+            ->call('save')
+            ->assertHasErrors([
+                'form.usuario',
+                'form.email',
+                'form.gerencia_id',
+                'form.tipo_usuario_id',
+                'form.password',
+            ]);
+    }
+
+    public function test_accounts_cannot_be_created_or_changed_to_admin_gerencia(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $adminGerencia = Gerencia::query()->where('nombre', 'Admin')->firstOrFail();
+        $target = $this->createUser(User::TIPO_CONSULTA, 'Sistemas', 'target-admin-gerencia');
+
+        Livewire::actingAs($admin)->test(Usuarios::class)->call('create')
+            ->set('form.name', 'No central')
+            ->set('form.usuario', 'no-central')
+            ->set('form.email', 'no-central@example.test')
+            ->set('form.gerencia_id', (string) $adminGerencia->id)
+            ->set('form.tipo_usuario_id', $target->tipo_usuario_id)
+            ->set('form.password', 'contraseña-segura-2026')
+            ->set('form.password_confirmation', 'contraseña-segura-2026')
+            ->call('save')
+            ->assertHasErrors(['form.gerencia_id']);
+
+        Livewire::actingAs($admin)->test(Usuarios::class)->call('edit', $target->id)
+            ->set('form.gerencia_id', (string) $adminGerencia->id)
+            ->call('save')
+            ->assertHasErrors(['form.gerencia_id']);
+
+        $this->assertSame('Sistemas', $target->fresh()->gerencia->nombre);
+        $this->assertDatabaseMissing('users', ['email' => 'no-central@example.test']);
+    }
+
+    public function test_worker_cannot_be_assigned_to_two_accounts(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $worker = Trabajador::factory()->create();
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => 'Sistemas']);
+        $tipo = TipoUsuarioCh::query()->where('nombre', User::TIPO_CONSULTA)->firstOrFail();
+
+        User::factory()->create([
+            'trabajador_id' => $worker->id,
+            'gerencia_id' => $gerencia->id,
+            'tipo_usuario_id' => $tipo->id,
+        ]);
+
+        Livewire::actingAs($admin)->test(Usuarios::class)
+            ->call('create')
+            ->set('form.name', 'Duplicado')
+            ->set('form.usuario', 'duplicado01')
+            ->set('form.email', 'duplicado@example.test')
+            ->set('form.trabajador_id', $worker->id)
+            ->set('form.gerencia_id', $gerencia->id)
+            ->set('form.tipo_usuario_id', $tipo->id)
+            ->set('form.password', 'contraseña-segura-2026')
+            ->set('form.password_confirmation', 'contraseña-segura-2026')
+            ->call('save')
+            ->assertHasErrors(['form.trabajador_id']);
+    }
+
+    public function test_central_admin_can_edit_users_and_manage_own_password(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $target = $this->createUser(User::TIPO_CONSULTA, 'Sistemas', 'target');
+        $oldHash = $target->password;
+
+        Livewire::actingAs($admin)->test(Usuarios::class)
+            ->call('edit', $target->id)
+            ->set('form.name', 'Nombre actualizado')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame($oldHash, $target->fresh()->password);
+        $this->assertSame('Nombre actualizado', $target->fresh()->name);
+
+        Livewire::actingAs($admin)->test(Usuarios::class)
+            ->call('edit', $target->id)
+            ->set('form.password', 'nueva-clave-segura-2026')
+            ->set('form.password_confirmation', 'nueva-clave-segura-2026')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertTrue(Hash::check('nueva-clave-segura-2026', $target->fresh()->password));
+    }
+
+    public function test_central_admin_cannot_change_its_email_gerencia_or_type(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $consulta = TipoUsuarioCh::query()->where('nombre', User::TIPO_CONSULTA)->firstOrFail();
+        $sistemas = Gerencia::query()->firstOrCreate(['nombre' => 'Sistemas']);
+
+        foreach ([
+            ['form.email', 'otro@example.test', 'form.email'],
+            ['form.gerencia_id', (string) $sistemas->id, 'form.gerencia_id'],
+            ['form.tipo_usuario_id', (string) $consulta->id, 'form.tipo_usuario_id'],
+        ] as [$field, $value, $error]) {
+            Livewire::actingAs($admin)->test(Usuarios::class)
+                ->call('edit', $admin->id)
+                ->set($field, $value)
+                ->set('form.name', 'Este cambio parcial no debe guardarse')
+                ->call('save')
+                ->assertHasErrors([$error]);
+
+            $this->assertSame('Jesús Alfredo Grijalva', $admin->fresh()->name);
+            $this->assertSame('adminusers@cavi.com', mb_strtolower($admin->fresh()->email));
+            $this->assertSame('Admin', $admin->fresh()->gerencia->nombre);
+            $this->assertSame(User::TIPO_ADMINISTRADOR, $admin->fresh()->tipoUsuario->nombre);
+        }
+    }
+
+    public function test_central_admin_login_redirects_through_inicio_to_admin(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+
+        $this->post('/login', [
+            'email' => 'AdminUsers@cavi.com',
+            'password' => 'password',
+        ])->assertRedirect('/inicio');
+
+        $this->assertAuthenticatedAs($admin);
+        $this->get('/inicio')->assertRedirect('/admin');
+    }
+
+    public function test_inicio_routes_configured_gerencias_to_their_panels(): void
+    {
+        $this->seed();
+
+        foreach ([
+            'Sistemas' => '/sistemas',
+            'Psicología' => '/psicologia',
+            'Reclutamiento' => '/reclutamiento',
+        ] as $gerencia => $path) {
+            $user = $this->createUser(User::TIPO_CONSULTA, $gerencia);
+            $this->actingAs($user)->get('/inicio')->assertRedirect($path);
+        }
+    }
+
+    public function test_created_account_can_login_and_distributes_by_gerencia(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => 'Psicología']);
+        $tipo = TipoUsuarioCh::query()->where('nombre', User::TIPO_CONSULTA)->firstOrFail();
+
+        Livewire::actingAs($admin)->test(Usuarios::class)->call('create')
+            ->set('form.name', 'Psicóloga')
+            ->set('form.usuario', 'psicologia01')
+            ->set('form.email', 'psicologia@example.test')
+            ->set('form.gerencia_id', $gerencia->id)
+            ->set('form.tipo_usuario_id', $tipo->id)
+            ->set('form.password', 'contraseña-segura-2026')
+            ->set('form.password_confirmation', 'contraseña-segura-2026')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        auth()->logout();
+        $this->post('/login', [
+            'email' => 'psicologia@example.test',
+            'password' => 'contraseña-segura-2026',
+        ])->assertRedirect('/inicio');
+
+        $this->get('/inicio')->assertRedirect('/psicologia');
+    }
+
+    public function test_existing_permissions_screen_remains_protected_and_usable_by_central_admin(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $target = $this->createUser(User::TIPO_CONSULTA, 'Sistemas', 'target-permisos');
+
+        $this->actingAs($target)->get('/usuarios/permisos')->assertForbidden();
+
+        Livewire::actingAs($admin)->test(Permissions::class, ['user' => $target->id])
+            ->assertSet('selectedUserId', $target->id);
+    }
+
+    public function test_admin_view_does_not_expose_two_factor_secrets(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $admin->forceFill([
+            'two_factor_secret' => 'super-secret',
+            'two_factor_recovery_codes' => 'secret-codes',
+        ])->save();
+
+        $this->actingAs($admin)->get('/admin/usuarios')
+            ->assertOk()
+            ->assertDontSee('super-secret', false)
+            ->assertDontSee('secret-codes', false);
+    }
+
+    private function createUser(string $roleName, string $gerenciaName, ?string $suffix = null): User
+    {
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => $gerenciaName]);
+        $role = TipoUsuarioCh::query()->where('nombre', $roleName)->firstOrFail();
+        $tag = $suffix ?? strtolower(str_replace(' ', '-', $roleName)).'-'.fake()->unique()->numerify('###');
+
+        return User::factory()->create([
+            'name' => $roleName.' Usuario',
+            'usuario' => substr($tag, 0, 20),
+            'email' => $tag.'@example.test',
+            'gerencia_id' => $gerencia->id,
+            'tipo_usuario_id' => $role->id,
+        ]);
+    }
+
+    private function createCentralAdmin(): User
+    {
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => 'Admin']);
+        $role = TipoUsuarioCh::query()->firstOrCreate([
+            'nombre' => User::TIPO_ADMINISTRADOR,
+        ]);
+
+        return User::factory()->create([
+            'name' => 'Jesús Alfredo Grijalva',
+            'usuario' => 'admin-central',
+            'email' => 'adminusers@cavi.com',
+            'password' => Hash::make('password'),
+            'gerencia_id' => $gerencia->id,
+            'tipo_usuario_id' => $role->id,
+        ]);
+    }
+}

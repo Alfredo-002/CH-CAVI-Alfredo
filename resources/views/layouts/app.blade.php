@@ -7,7 +7,11 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
+<body
+    class="institutional-shell min-h-screen bg-slate-100 text-slate-900 antialiased"
+    style="--institutional-background: url('{{ asset('blanco_bg_cavi.png') }}')"
+>
+    <x-piic-background-decorations />
     <header class="border-b border-slate-200 bg-white">
         <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
             <a href="{{ route('trabajadores.index') }}" class="font-semibold text-slate-900">Capital Humano</a>

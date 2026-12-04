@@ -338,7 +338,7 @@
                                             @foreach ($recordColumns as $label => $field)
                                                 <th scope="col" class="whitespace-nowrap px-4 py-3">{{ $label }}</th>
                                             @endforeach
-                                            @if ($currentSectionKey === 'evaluaciones-clinicas')
+                                            @if (in_array($currentSectionKey, ['evaluaciones-clinicas', 'evaluaciones-psicologicas'], true))
                                                 <th scope="col" class="whitespace-nowrap px-4 py-3">Acciones</th>
                                             @endif
                                         </tr>
@@ -384,6 +384,16 @@
                                                             Ver evaluación
                                                         </button>
                                                     </td>
+                                                @elseif ($currentSectionKey === 'evaluaciones-psicologicas')
+                                                    <td class="whitespace-nowrap px-4 py-3">
+                                                        <button
+                                                            type="button"
+                                                            wire:click="openPsychologicalEvaluation({{ $record->id }})"
+                                                            class="font-bold text-red-800 hover:text-red-950"
+                                                        >
+                                                            Ver evaluación completa
+                                                        </button>
+                                                    </td>
                                                 @endif
                                             </tr>
                                         @endforeach
@@ -427,6 +437,44 @@
                                                         @endforeach
                                                     </dl>
                                                 @endif
+                                            </section>
+                                        @endforeach
+                                    </div>
+                                </section>
+                            @endif
+
+                            @if ($psychologicalEvaluation)
+                                <section id="psychological-evaluation-detail" aria-label="Detalle de evaluación psicológica" class="mt-8 space-y-6 rounded-2xl border border-red-100 bg-slate-50/70 p-5 sm:p-7">
+                                    <div class="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between">
+                                        <div>
+                                            <p class="text-xs font-bold uppercase tracking-[0.18em] text-red-800">
+                                                Detalle de evaluación psicológica #{{ $psychologicalEvaluation->id }}
+                                            </p>
+                                            <h3 class="mt-1 text-xl font-black text-slate-950">
+                                                {{ $psychologicalEvaluation->fecha_eval?->format('d/m/Y') ?? '—' }}
+                                            </h3>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            wire:click="closePsychologicalEvaluation"
+                                            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                                        >
+                                            Cerrar detalle
+                                        </button>
+                                    </div>
+
+                                    <div class="grid gap-5 xl:grid-cols-2">
+                                        @foreach ($psychologicalEvaluationGroups as $groupLabel => $fields)
+                                            <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                                <h4 class="text-sm font-black text-red-950">{{ $groupLabel }}</h4>
+                                                <dl class="mt-4 grid gap-3 sm:grid-cols-2">
+                                                    @foreach ($fields as $label => $value)
+                                                        <div class="rounded-xl bg-slate-50 p-3">
+                                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-400">{{ $label }}</dt>
+                                                            <dd class="mt-1.5 whitespace-pre-line break-words text-sm font-semibold text-slate-800">{{ $this->formatValue($value) }}</dd>
+                                                        </div>
+                                                    @endforeach
+                                                </dl>
                                             </section>
                                         @endforeach
                                     </div>

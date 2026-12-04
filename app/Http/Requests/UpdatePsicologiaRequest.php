@@ -16,10 +16,10 @@ class UpdatePsicologiaRequest extends FormRequest
     {
         return [
             'trabajador_id' => ['sometimes', 'required', 'integer', 'exists:trabajadors,id'],
-            'inteligencia' => ['sometimes', 'required', 'string', 'max:100'],
-            'niveles_da' => ['sometimes', 'required', 'string', 'max:100'],
-            'personalidad' => ['sometimes', 'required', 'string', 'max:100'],
-            'competencias' => ['sometimes', 'required', 'string', 'max:100'],
+            'inteligencia' => ['sometimes', 'required', 'string', 'max:200'],
+            'niveles_da' => ['sometimes', 'required', 'string', 'max:200'],
+            'personalidad' => ['sometimes', 'required', 'string', 'max:200'],
+            'competencias' => ['sometimes', 'required', 'string', 'max:200'],
             'niveles_dan' => ['sometimes', 'required', Rule::in(['si', 'no'])],
             'comportamiento' => ['sometimes', 'required', 'string', 'max:50'],
             'fecha_eval' => ['sometimes', 'required', 'date'],

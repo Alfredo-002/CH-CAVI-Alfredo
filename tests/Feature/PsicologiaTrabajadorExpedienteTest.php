@@ -350,6 +350,205 @@ class PsicologiaTrabajadorExpedienteTest extends TestCase
         $this->assertSame(1, Trabajador::query()->count());
     }
 
+    public function test_expediente_lists_psychological_evaluations_and_shows_all_fields_in_the_complete_detail(): void
+    {
+        $user = $this->psychologyUser([
+            'trabajadores' => ['view' => true],
+            'psicologias' => ['view' => true],
+        ]);
+        $worker = Trabajador::factory()->create([
+            'nt' => 'PSI-DETAIL-001',
+            'nombre' => 'Evaluación Completa',
+        ]);
+        $evaluation = Psicologia::query()->create([
+            'trabajador_id' => $worker->id,
+            'inteligencia' => 'Resultado de inteligencia completo',
+            'niveles_da' => 'Nivel DA completo',
+            'personalidad' => '',
+            'competencias' => 'Competencias completas',
+            'niveles_dan' => 'si',
+            'comportamiento' => 'Comportamiento registrado',
+            'fecha_eval' => '2026-11-24',
+            'created_at' => '2026-11-25 09:30:45',
+            'updated_at' => '2026-11-26 10:31:46',
+        ]);
+
+        $this->assertSame(1, Psicologia::query()->count());
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'evaluaciones-psicologicas')
+            ->assertSee('Evaluaciones psicológicas')
+            ->assertSee('24/11/2026')
+            ->assertSee('Ver evaluación completa')
+            ->assertDontSee('Resultado de inteligencia completo')
+            ->call('openPsychologicalEvaluation', $evaluation->id)
+            ->assertSee('Detalle de evaluación psicológica')
+            ->assertSee('ID de evaluación')
+            ->assertSee((string) $evaluation->id)
+            ->assertSee('ID del trabajador')
+            ->assertSee((string) $worker->id)
+            ->assertSee('Fecha de evaluación')
+            ->assertSee('24/11/2026')
+            ->assertSee('Fecha de registro')
+            ->assertSee($evaluation->created_at->format('d/m/Y H:i:s'))
+            ->assertSee('Última actualización')
+            ->assertSee($evaluation->updated_at->format('d/m/Y H:i:s'))
+            ->assertSee('Inteligencia')
+            ->assertSee('Resultado de inteligencia completo')
+            ->assertSee('Niveles DA')
+            ->assertSee('Nivel DA completo')
+            ->assertSee('Personalidad')
+            ->assertSee('Competencias')
+            ->assertSee('Competencias completas')
+            ->assertSee('Niveles DAN')
+            ->assertSee('Sí')
+            ->assertSee('Comportamiento')
+            ->assertSee('Comportamiento registrado')
+            ->assertSee('—')
+            ->call('closePsychologicalEvaluation')
+            ->assertDontSee('Detalle de evaluación psicológica');
+
+        $this->assertSame(1, Psicologia::query()->count());
+    }
+
+    public function test_expediente_denies_psychological_details_without_psychology_view_permission(): void
+    {
+        $user = $this->psychologyUser([
+            'trabajadores' => ['view' => true],
+            'psicologias' => ['view' => false],
+        ]);
+        $worker = Trabajador::factory()->create();
+        Psicologia::query()->create([
+            'trabajador_id' => $worker->id,
+            'inteligencia' => 'Resultado psicológico confidencial',
+            'niveles_da' => 'Nivel DA',
+            'personalidad' => 'Personalidad',
+            'competencias' => 'Competencias',
+            'niveles_dan' => 'no',
+            'comportamiento' => 'Comportamiento',
+            'fecha_eval' => '2026-11-24',
+        ]);
+
+        $component = Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $worker])
+            ->assertDontSee('Resultado psicológico confidencial');
+
+        $component->call('selectSection', 'evaluaciones-psicologicas')
+            ->assertForbidden();
+
+        $this->assertSame(1, Psicologia::query()->count());
+    }
+
+    public function test_livewire_psychology_creation_and_edit_accept_two_hundred_characters_and_reject_longer_values(): void
+    {
+        $user = $this->psychologyUser([
+            'psicologias' => ['view' => true, 'create' => true, 'update' => true],
+        ], User::TIPO_ADMINISTRADOR);
+        $worker = Trabajador::factory()->create();
+        $descriptiveFields = [
+            'inteligencia',
+            'niveles_da',
+            'personalidad',
+            'competencias',
+        ];
+        $component = Livewire::actingAs($user)
+            ->test(PsicologiaInicio::class)
+            ->call('openSection', 'expedientes')
+            ->call('openEvaluations', $worker->id);
+
+        foreach ($descriptiveFields as $field) {
+            $component->set($field, str_repeat('a', 200));
+        }
+
+        $component
+            ->set('niveles_dan', 'no')
+            ->set('comportamiento', 'Adecuado')
+            ->set('fecha_eval', '2026-11-25')
+            ->call('saveEvaluacion')
+            ->assertHasNoErrors();
+
+        $evaluation = Psicologia::query()->sole();
+        foreach ($descriptiveFields as $field) {
+            $this->assertSame(200, mb_strlen($evaluation->{$field}));
+        }
+
+        $component->call('editEvaluacion', $evaluation->id);
+        foreach ($descriptiveFields as $field) {
+            $component->set($field, str_repeat('b', 200));
+        }
+        $component->call('updateEvaluacion')->assertHasNoErrors();
+
+        foreach ($descriptiveFields as $field) {
+            $component
+                ->call('editEvaluacion', $evaluation->id)
+                ->set($field, str_repeat('c', 201))
+                ->call('updateEvaluacion')
+                ->assertHasErrors($field);
+        }
+
+        $this->assertSame(1, Psicologia::query()->count());
+        foreach ($descriptiveFields as $field) {
+            $this->assertSame(200, mb_strlen($evaluation->fresh()->{$field}));
+        }
+    }
+
+    public function test_psychology_api_requests_accept_two_hundred_characters_and_reject_longer_values(): void
+    {
+        $user = $this->psychologyUser([
+            'psicologias' => ['view' => true, 'create' => true, 'update' => true],
+        ], User::TIPO_ADMINISTRADOR);
+        $worker = Trabajador::factory()->create();
+        $descriptiveFields = [
+            'inteligencia',
+            'niveles_da',
+            'personalidad',
+            'competencias',
+        ];
+        $payload = [
+            'trabajador_id' => $worker->id,
+            'inteligencia' => 'Promedio',
+            'niveles_da' => 'Medio',
+            'personalidad' => 'Estable',
+            'competencias' => 'Trabajo en equipo',
+            'niveles_dan' => 'no',
+            'comportamiento' => 'Adecuado',
+            'fecha_eval' => '2026-11-25',
+        ];
+        $this->actingAs($user);
+
+        foreach ($descriptiveFields as $field) {
+            $this->postJson('/api/psicologias', array_merge($payload, [
+                $field => str_repeat('a', 201),
+            ]))->assertUnprocessable()
+                ->assertJsonValidationErrors([$field]);
+        }
+        $this->assertSame(0, Psicologia::query()->count());
+
+        foreach ($descriptiveFields as $field) {
+            $payload[$field] = str_repeat('b', 200);
+        }
+        $response = $this->postJson('/api/psicologias', $payload)
+            ->assertCreated();
+        $evaluationId = $response->json('id');
+
+        foreach ($descriptiveFields as $field) {
+            $this->patchJson('/api/psicologias/'.$evaluationId, [
+                $field => str_repeat('c', 201),
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors([$field]);
+
+            $this->patchJson('/api/psicologias/'.$evaluationId, [
+                $field => str_repeat('d', 200),
+            ])->assertOk();
+        }
+
+        $this->assertSame(1, Psicologia::query()->count());
+        foreach ($descriptiveFields as $field) {
+            $this->assertSame(200, mb_strlen(Psicologia::query()->sole()->{$field}));
+        }
+    }
+
     public function test_expediente_back_navigation_rejects_unknown_origins(): void
     {
         $user = $this->psychologyUser([

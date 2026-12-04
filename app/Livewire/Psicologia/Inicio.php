@@ -126,22 +126,22 @@ class Inicio extends Component
             'inteligencia' => [
                 'required',
                 'string',
-                'max:100',
+                'max:200',
             ],
             'niveles_da' => [
                 'required',
                 'string',
-                'max:100',
+                'max:200',
             ],
             'personalidad' => [
                 'required',
                 'string',
-                'max:100',
+                'max:200',
             ],
             'competencias' => [
                 'required',
                 'string',
-                'max:100',
+                'max:200',
             ],
             'niveles_dan' => [
                 'required',

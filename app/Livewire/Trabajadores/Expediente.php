@@ -61,6 +61,8 @@ class Expediente extends Component
     #[Url(as: 'evaluacion', except: null)]
     public ?int $selectedClinicalEvaluationId = null;
 
+    public ?int $selectedPsychologicalEvaluationId = null;
+
     public bool $editingInformation = false;
 
     public array $editForm = [
@@ -111,6 +113,9 @@ class Expediente extends Component
         if ($section !== 'evaluaciones-clinicas') {
             $this->selectedClinicalEvaluationId = null;
         }
+        if ($section !== 'evaluaciones-psicologicas') {
+            $this->selectedPsychologicalEvaluationId = null;
+        }
         $this->resetPage();
     }
 
@@ -128,6 +133,23 @@ class Expediente extends Component
     public function closeClinicalEvaluation(): void
     {
         $this->selectedClinicalEvaluationId = null;
+    }
+
+    public function openPsychologicalEvaluation(int $evaluationId): void
+    {
+        $this->authorizeSection('evaluaciones-psicologicas');
+
+        $evaluation = $this->trabajador->evaluacionesPsicologicas()
+            ->findOrFail($evaluationId);
+        $this->authorize('view', $evaluation);
+
+        $this->section = 'evaluaciones-psicologicas';
+        $this->selectedPsychologicalEvaluationId = $evaluation->id;
+    }
+
+    public function closePsychologicalEvaluation(): void
+    {
+        $this->selectedPsychologicalEvaluationId = null;
     }
 
     public function editInformation(): void
@@ -327,6 +349,10 @@ class Expediente extends Component
         $clinicalEvaluationGroups = $clinicalEvaluation
             ? $this->clinicalEvaluationFieldGroups($clinicalEvaluation)
             : [];
+        $psychologicalEvaluation = $this->selectedPsychologicalEvaluation();
+        $psychologicalEvaluationGroups = $psychologicalEvaluation
+            ? $this->psychologicalEvaluationFieldGroups($psychologicalEvaluation)
+            : [];
 
         if ($this->section === 'datos-generales') {
             $details = [
@@ -388,6 +414,8 @@ class Expediente extends Component
             'recordColumns' => $recordColumns,
             'clinicalEvaluation' => $clinicalEvaluation,
             'clinicalEvaluationGroups' => $clinicalEvaluationGroups,
+            'psychologicalEvaluation' => $psychologicalEvaluation,
+            'psychologicalEvaluationGroups' => $psychologicalEvaluationGroups,
             'incapacityStatistics' => $this->section === 'incapacidades'
                 ? IncapacidadStatistics::ultimosDoceMeses($this->trabajador->id)
                 : null,
@@ -514,6 +542,43 @@ class Expediente extends Component
         $this->authorize('view', $evaluation);
 
         return $evaluation;
+    }
+
+    private function selectedPsychologicalEvaluation(): ?Psicologia
+    {
+        if (
+            $this->section !== 'evaluaciones-psicologicas'
+            || $this->selectedPsychologicalEvaluationId === null
+        ) {
+            return null;
+        }
+
+        $evaluation = $this->trabajador->evaluacionesPsicologicas()
+            ->findOrFail($this->selectedPsychologicalEvaluationId);
+        $this->authorize('view', $evaluation);
+
+        return $evaluation;
+    }
+
+    private function psychologicalEvaluationFieldGroups(Psicologia $evaluation): array
+    {
+        return [
+            'Datos del registro' => [
+                'ID de evaluación' => $evaluation->id,
+                'ID del trabajador' => $evaluation->trabajador_id,
+                'Fecha de evaluación' => $evaluation->fecha_eval?->format('d/m/Y'),
+                'Fecha de registro' => $evaluation->created_at?->format('d/m/Y H:i:s'),
+                'Última actualización' => $evaluation->updated_at?->format('d/m/Y H:i:s'),
+            ],
+            'Resultados registrados' => [
+                'Inteligencia' => $evaluation->inteligencia,
+                'Niveles DA' => $evaluation->niveles_da,
+                'Personalidad' => $evaluation->personalidad,
+                'Competencias' => $evaluation->competencias,
+                'Niveles DAN' => $evaluation->niveles_dan,
+                'Comportamiento' => $evaluation->comportamiento,
+            ],
+        ];
     }
 
     private function clinicalEvaluationFieldGroups(Clinico $evaluation): array

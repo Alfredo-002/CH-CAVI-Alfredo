@@ -23,3 +23,29 @@
         @apply mt-1 text-sm text-red-700;
     }
 }
+
+.institutional-shell {
+    position: relative;
+    isolation: isolate;
+    background-image: var(--institutional-background);
+    background-position: center center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-attachment: fixed;
+}
+
+.piic-background-decorations {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.login-background {
+    background-image: var(--login-background-image);
+    background-position: center center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-attachment: fixed;
+}

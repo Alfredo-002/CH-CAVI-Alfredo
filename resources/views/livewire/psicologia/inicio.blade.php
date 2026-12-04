@@ -679,7 +679,7 @@
                                     <span class="text-sm font-semibold text-slate-700">
                                         Inteligencia
                                     </span>
-                                    <input wire:model="inteligencia" type="text" class="form-input mt-2 w-full">
+                                    <input wire:model="inteligencia" type="text" maxlength="200" class="form-input mt-2 w-full">
                                     @error('inteligencia') <span class="field-error">{{ $message }}</span> @enderror
                                 </label>
 
@@ -687,7 +687,7 @@
                                     <span class="text-sm font-semibold text-slate-700">
                                         Niveles DA
                                     </span>
-                                    <input wire:model="niveles_da" type="text" class="form-input mt-2 w-full">
+                                    <input wire:model="niveles_da" type="text" maxlength="200" class="form-input mt-2 w-full">
                                     @error('niveles_da') <span class="field-error">{{ $message }}</span> @enderror
                                 </label>
 
@@ -695,7 +695,7 @@
                                     <span class="text-sm font-semibold text-slate-700">
                                         Personalidad
                                     </span>
-                                    <input wire:model="personalidad" type="text" class="form-input mt-2 w-full">
+                                    <input wire:model="personalidad" type="text" maxlength="200" class="form-input mt-2 w-full">
                                     @error('personalidad') <span class="field-error">{{ $message }}</span> @enderror
                                 </label>
 
@@ -703,7 +703,7 @@
                                     <span class="text-sm font-semibold text-slate-700">
                                         Competencias
                                     </span>
-                                    <input wire:model="competencias" type="text" class="form-input mt-2 w-full">
+                                    <input wire:model="competencias" type="text" maxlength="200" class="form-input mt-2 w-full">
                                     @error('competencias') <span class="field-error">{{ $message }}</span> @enderror
                                 </label>
 

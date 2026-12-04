@@ -6,13 +6,15 @@
     <title>Iniciar sesión | Capital Humano</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="relative flex min-h-screen flex-col items-center justify-center overflow-x-hidden bg-[#F7F8FA] px-4 py-8 text-slate-800 sm:px-6 sm:py-10">
+<body
+    class="login-background relative flex min-h-screen flex-col items-center justify-center overflow-x-hidden bg-[#F7F8FA] px-4 py-8 text-slate-800 sm:px-6 sm:py-10"
+    style="--login-background-image: url('{{ asset('blanco_bg_cavi.png') }}')"
+>
     <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <svg class="hidden h-full w-full sm:block" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
             <defs>
                 <clipPath id="left-building"><path d="M0 240L155 405V900H0Z"/></clipPath>
             </defs>
-            <path d="M0 0H1440V900H0Z" fill="#F7F8FA"/>
             <path d="M0 26L127 183L0 333Z" fill="#A50912"/>
             <path d="M0 56L104 185L0 307Z" fill="#870711" opacity=".55"/>
             <path d="M0 250L74 164L155 245L155 900H0Z" fill="#E8EBEF" opacity=".48"/>

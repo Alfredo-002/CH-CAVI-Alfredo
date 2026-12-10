@@ -156,13 +156,21 @@ class AccessControl
                 return true;
             }
 
+            if (
+                $action === 'update'
+                && $role === User::TIPO_ADMINISTRADOR
+                && $user->gerencia?->nombre === 'Reclutamiento'
+            ) {
+                return true;
+            }
+
             return $action === 'view';
         }
 
         if (
             in_array($role, [User::TIPO_ADMINISTRADOR, User::TIPO_CONSULTA], true)
             && $user->gerencia?->nombre === 'Reclutamiento'
-            && in_array($action, ['view', 'create'], true)
+            && in_array($action, ['view', 'create', 'update'], true)
             && in_array($module, [
                 'historial_laboral',
                 'informacion_personal',
@@ -171,6 +179,10 @@ class AccessControl
                 'escolaridades',
                 'dependientes_familiares',
             ], true)
+            && (
+                in_array($action, ['view', 'create'], true)
+                || ! in_array($module, ['historial_laboral', 'escolaridades'], true)
+            )
         ) {
             return true;
         }

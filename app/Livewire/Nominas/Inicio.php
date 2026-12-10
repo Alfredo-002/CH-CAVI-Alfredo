@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -26,6 +27,9 @@ class Inicio extends Component
     public ?int $editingIncapacityId = null;
     public bool $showIncapacityForm = false;
 
+    #[Locked]
+    public ?int $returnToExpedienteWorkerId = null;
+
     public array $incapacityForm = [
         'trabajador_id' => '',
         'tipo' => '',
@@ -36,6 +40,16 @@ class Inicio extends Component
     public function mount(): void
     {
         $this->authorizeGerencia();
+
+        if (request()->boolean('desde_expediente')) {
+            $incapacityId = filter_var(request()->query('editar_incapacidad'), FILTER_VALIDATE_INT);
+            $workerId = filter_var(request()->query('trabajador'), FILTER_VALIDATE_INT);
+            $incapacity = Incapacidad::query()->findOrFail($incapacityId ?: 0);
+            abort_unless($workerId && $incapacity->trabajador_id === $workerId, 404);
+
+            $this->returnToExpedienteWorkerId = $workerId;
+            $this->editIncapacity($incapacity->id);
+        }
     }
 
     public function updatingSearch(): void
@@ -56,7 +70,7 @@ class Inicio extends Component
     public function openSection(string $section): void
     {
         abort_unless(
-            in_array($section, ['inicio', 'expedientes', 'bajas', 'incapacidades', 'historial-incapacidades'], true),
+            in_array($section, ['inicio', 'expedientes', 'bajas', 'incapacidades', 'historial-incapacidades', 'reportes'], true),
             404,
         );
 
@@ -137,11 +151,22 @@ class Inicio extends Component
             ],
         ])['incapacityForm'];
 
+        if ($this->returnToExpedienteWorkerId !== null) {
+            abort_unless((int) $validated['trabajador_id'] === $this->returnToExpedienteWorkerId, 404);
+        }
+
         $incapacity->fill($validated)->save();
         $this->showIncapacityForm = false;
         $this->editingIncapacityId = null;
         $this->resetListPages();
         session()->flash('status', 'Incapacidad guardada correctamente.');
+
+        if ($this->returnToExpedienteWorkerId !== null) {
+            redirect()->route('trabajadores.expediente', [
+                'trabajador' => $this->returnToExpedienteWorkerId,
+                'seccion' => 'incapacidades',
+            ]);
+        }
     }
 
     public function render()
@@ -359,6 +384,22 @@ class Inicio extends Component
 
     private function authorizeSection(string $section): void
     {
+        if ($section === 'reportes') {
+            $user = auth()->user();
+            $canViewWorkers = $user->can('viewAny', Trabajador::class);
+            $canViewAnyReport = (
+                $canViewWorkers
+                && $user->can('viewAny', HistorialTrabajador::class)
+            ) || (
+                $canViewWorkers
+                && $user->can('viewAny', Incapacidad::class)
+            );
+
+            abort_unless($canViewAnyReport, 403);
+
+            return;
+        }
+
         if (in_array($section, ['incapacidades', 'historial-incapacidades'], true)) {
             $this->authorize('viewAny', Incapacidad::class);
             $this->authorize('viewAny', Trabajador::class);

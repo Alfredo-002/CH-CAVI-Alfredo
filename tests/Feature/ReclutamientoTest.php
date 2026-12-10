@@ -7,6 +7,7 @@ use App\Models\Candidato;
 use App\Models\Departamento;
 use App\Models\EquipoElectronico;
 use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
 use App\Models\HistorialTrabajador;
 use App\Models\Obra;
 use App\Models\Postulacion;
@@ -76,6 +77,50 @@ class ReclutamientoTest extends TestCase
             ->assertSee('Disponibilidad laboral')
             ->assertSee('Incapacitado')
             ->assertDontSee('Dato médico restringido');
+    }
+
+    public function test_worker_directory_and_catalog_workers_prefer_organizational_gerencia_with_legacy_fallback(): void
+    {
+        $obra = Obra::query()->create(['nombre' => 'Obra gerencias prueba']);
+        $departamento = Departamento::query()->create(['nombre' => 'Departamento gerencias prueba']);
+        $puesto = Puesto::query()->create(['nombre' => 'Puesto gerencias prueba']);
+        $organizationalGerencia = GerenciaTrabajador::query()->create([
+            'nombre' => 'Gerencia organizacional visible',
+        ]);
+        $modernAccessGerencia = Gerencia::query()->create(['nombre' => 'Gerencia de acceso moderna']);
+        $legacyGerencia = Gerencia::query()->create(['nombre' => 'Gerencia histórica de respaldo']);
+
+        $organizationalWorker = Trabajador::factory()->create([
+            'nt' => 'NT-GERENCIA-ORG',
+            'nombre' => 'Trabajador Organizacional',
+        ]);
+        $this->createHistory($organizationalWorker, $obra, $departamento, $puesto, [
+            'gerencia_id' => $modernAccessGerencia->id,
+            'gerencia_trabajador_id' => $organizationalGerencia->id,
+        ]);
+
+        $legacyWorker = Trabajador::factory()->create([
+            'nt' => 'NT-GERENCIA-LEGACY',
+            'nombre' => 'Trabajador Histórico',
+        ]);
+        $this->createHistory($legacyWorker, $obra, $departamento, $puesto, [
+            'gerencia_id' => $legacyGerencia->id,
+        ]);
+
+        $admin = $this->admin();
+
+        Livewire::actingAs($admin)->test(Inicio::class)
+            ->call('openSection', 'trabajadores')
+            ->assertSee('Gerencia organizacional visible')
+            ->assertSee('Gerencia histórica de respaldo')
+            ->assertDontSee('Gerencia de acceso moderna');
+
+        Livewire::actingAs($admin)->test(Inicio::class)
+            ->call('openSection', 'catalogos')
+            ->call('showCatalogWorkers', 'puestos', $puesto->id)
+            ->assertSee('Gerencia organizacional visible')
+            ->assertSee('Gerencia histórica de respaldo')
+            ->assertDontSee('Gerencia de acceso moderna');
     }
 
     public function test_duplicate_candidate_vacante_is_rejected_but_other_vacante_is_allowed(): void

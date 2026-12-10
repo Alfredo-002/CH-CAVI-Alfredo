@@ -19,14 +19,14 @@
             <form wire:submit="save" class="mt-5 space-y-6">
                 <fieldset class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     <div>
-                        <label for="gerencia_id" class="block text-sm font-medium">Gerencia *</label>
-                        <select id="gerencia_id" wire:model="form.gerencia_id" required class="form-input">
+                        <label for="gerencia_trabajador_id" class="block text-sm font-medium">Gerencia organizacional *</label>
+                        <select id="gerencia_trabajador_id" wire:model="form.gerencia_trabajador_id" required class="form-input">
                             <option value="">Selecciona...</option>
-                            @foreach ($gerencias as $gerencia)
-                                <option value="{{ $gerencia->id }}">{{ $gerencia->nombre }}</option>
+                            @foreach ($gerenciaTrabajadores as $gerenciaTrabajador)
+                                <option value="{{ $gerenciaTrabajador->id }}">{{ $gerenciaTrabajador->nombre }}</option>
                             @endforeach
                         </select>
-                        @error('form.gerencia_id') <p class="field-error">{{ $message }}</p> @enderror
+                        @error('form.gerencia_trabajador_id') <p class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label for="departamento_id" class="block text-sm font-medium">Departamento *</label>
@@ -114,7 +114,8 @@
                 <thead class="border-b border-slate-200 text-slate-600">
                     <tr>
                         <th class="px-3 py-2">Periodo</th>
-                        <th class="px-3 py-2">Gerencia</th>
+                        <th class="px-3 py-2">Gerencia organizacional</th>
+                        <th class="px-3 py-2">Gerencia histórica (sistema anterior)</th>
                         <th class="px-3 py-2">Departamento</th>
                         <th class="px-3 py-2">Obra</th>
                         <th class="px-3 py-2">Puesto</th>
@@ -131,7 +132,8 @@
                                 {{ $historial->fecha_inicio->format('d/m/Y') }}
                                 — {{ $historial->fecha_fin?->format('d/m/Y') ?? 'Actual' }}
                             </td>
-                            <td class="px-3 py-3">{{ $historial->gerencia->nombre }}</td>
+                            <td class="px-3 py-3">{{ $historial->gerenciaTrabajador?->nombre ?? '—' }}</td>
+                            <td class="px-3 py-3">{{ $historial->gerencia?->nombre ?? '—' }}</td>
                             <td class="px-3 py-3">{{ $historial->departamento->nombre }}</td>
                             <td class="px-3 py-3">{{ $historial->obra->nombre }}</td>
                             <td class="px-3 py-3">{{ $historial->puesto->nombre }}</td>
@@ -165,7 +167,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-3 py-8 text-center text-slate-500">No hay historial laboral registrado.</td>
+                            <td colspan="10" class="px-3 py-8 text-center text-slate-500">No hay historial laboral registrado.</td>
                         </tr>
                     @endforelse
                 </tbody>

@@ -3,11 +3,16 @@
 namespace Tests\Feature;
 
 use App\Livewire\Trabajadores\Expediente;
+use App\Models\Clinico;
 use App\Models\DatosEppTr;
 use App\Models\EquipoSeguridad;
+use App\Models\EquipoAsignado;
+use App\Models\EquipoElectronico;
 use App\Models\EppAsignado;
 use App\Models\EstadoCivil;
 use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
+use App\Models\HistorialTrabajador;
 use App\Models\InventarioEpp;
 use App\Models\Parentesco;
 use App\Models\Departamento;
@@ -72,6 +77,54 @@ class TrabajadorExpedienteTest extends TestCase
             ->assertSee('Contratos')
             ->assertDontSee('Información personal')
             ->assertDontSee('Domicilio');
+    }
+
+    public function test_expediente_distinguishes_organizational_and_legacy_history_gerencias(): void
+    {
+        $department = Departamento::query()->create(['nombre' => 'Departamento expediente']);
+        $obra = Obra::query()->create(['nombre' => 'Obra expediente']);
+        $puesto = Puesto::query()->create(['nombre' => 'Puesto expediente']);
+        $organizationalGerencia = GerenciaTrabajador::query()->create([
+            'nombre' => 'Gerencia CAVI organizacional',
+        ]);
+        $organizationalWorker = Trabajador::factory()->create();
+        $organizationalWorker->historialLaboral()->create([
+            'departamento_id' => $department->id,
+            'obra_id' => $obra->id,
+            'puesto_id' => $puesto->id,
+            'gerencia_trabajador_id' => $organizationalGerencia->id,
+            'fecha_inicio' => today()->subDay()->toDateString(),
+            'salario_base' => '18000',
+            'salario_diario' => '600',
+            'registro_patronal' => 'REG-ORG-001',
+            'activo' => true,
+        ]);
+
+        $legacyGerencia = Gerencia::query()->create(['nombre' => 'Gerencia histórica previa']);
+        $legacyWorker = Trabajador::factory()->create();
+        $legacyWorker->historialLaboral()->create([
+            'departamento_id' => $department->id,
+            'obra_id' => $obra->id,
+            'puesto_id' => $puesto->id,
+            'gerencia_id' => $legacyGerencia->id,
+            'fecha_inicio' => today()->subDay()->toDateString(),
+            'salario_base' => '18000',
+            'salario_diario' => '600',
+            'registro_patronal' => 'REG-LEG-001',
+            'activo' => true,
+        ]);
+
+        $user = $this->userWithPermissions(['trabajadores' => ['view']]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $organizationalWorker])
+            ->assertSee('Gerencia organizacional')
+            ->assertSee('Gerencia CAVI organizacional')
+            ->assertSee('Gerencia histórica (sistema anterior)');
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $legacyWorker])
+            ->assertSee('Gerencia organizacional')
+            ->assertSee('Gerencia histórica (sistema anterior)')
+            ->assertSee('Gerencia histórica previa');
     }
 
     public function test_worker_without_section_view_permission_cannot_open_that_section(): void
@@ -601,6 +654,246 @@ class TrabajadorExpedienteTest extends TestCase
         Livewire::actingAs($unauthorized)->test(Expediente::class, ['trabajador' => $worker])
             ->call('saveInformation')
             ->assertForbidden();
+    }
+
+    public function test_recruitment_manager_can_edit_worker_information_without_granting_other_gerencias(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $status = EstadoCivil::factory()->create();
+        $worker->informacionPersonal()->create(['estado_civil_id' => $status->id]);
+        $worker->domicilio()->create([
+            'direccion' => 'Inicial',
+            'colonia' => 'Centro',
+            'municipio' => 'Chihuahua',
+            'cp' => '31000',
+        ]);
+        $relationship = Parentesco::query()->create(['nombre' => 'Madre']);
+        $contact = $worker->contactosEmergencia()->create([
+            'parentesco_id' => $relationship->id,
+            'emergencia_c' => 'Contacto inicial',
+            'telefono_emergencia' => '6141111111',
+        ]);
+        $dependent = $worker->dependientesFamiliares()->create([
+            'parentesco_id' => $relationship->id,
+            'nombre' => 'Dependiente',
+            'apellido_paterno' => 'Inicial',
+            'apellido_materno' => null,
+            'sexo' => 'mujer',
+            'curp' => 'ABCD120101HCHRRR01',
+            'es_beneficiario' => false,
+        ]);
+        $recruitment = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Reclutamiento');
+        $psychology = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Psicología');
+
+        Livewire::actingAs($recruitment)->test(Expediente::class, ['trabajador' => $worker])
+            ->assertSee('Editar información')
+            ->call('editInformation')
+            ->set('editForm.nombre', 'Ana actualizada')
+            ->call('saveInformation')
+            ->assertHasNoErrors();
+
+        Livewire::actingAs($recruitment)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'contactos-emergencia')
+            ->call('editRelatedRecord', $contact->id)
+            ->set('relatedForm.emergencia_c', 'Contacto actualizado')
+            ->call('saveRelatedRecord')
+            ->assertHasNoErrors();
+
+        Livewire::actingAs($recruitment)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'dependientes-familiares')
+            ->call('editRelatedRecord', $dependent->id)
+            ->set('relatedForm.nombre', 'Dependiente actualizado')
+            ->call('saveRelatedRecord')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Ana actualizada', $worker->fresh()->nombre);
+        $this->assertSame(1, $worker->informacionPersonal()->count());
+        $this->assertSame(1, $worker->domicilio()->count());
+        $this->assertSame(1, $worker->contactosEmergencia()->count());
+        $this->assertSame(1, $worker->dependientesFamiliares()->count());
+        $this->assertSame('Contacto actualizado', $contact->fresh()->emergencia_c);
+        $this->assertSame('Dependiente actualizado', $dependent->fresh()->nombre);
+        $this->assertFalse($psychology->can('update', $worker));
+        $this->assertFalse($psychology->can('update', new Clinico()));
+    }
+
+    public function test_expediente_edits_a_clinical_record_through_the_existing_laboratory_form(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $evaluation = $worker->evaluacionesClinicas()->create([
+            'tipo_examen' => 'Ingreso',
+            'fecha_evaluacion' => '2026-01-15',
+            'peso' => 70,
+            'talla' => 1.7,
+            'imc' => 24.22,
+            'tas' => '120',
+            'tad' => '80',
+            'glucosa' => 90,
+            'colesterol' => 180,
+            'trigliceridos' => 100,
+            'urea' => 30,
+            'hemoglobina' => 15,
+            'usa_lentes' => false,
+            'disminucion_visual' => false,
+            'alergias' => false,
+            'descripcion_caso' => false,
+            'apto_ta' => true,
+            'apto_er' => true,
+            'apto_ec' => true,
+            'apto_cm' => true,
+            'apto_v' => true,
+            'apto_cs' => true,
+        ]);
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Laboratorio');
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'evaluaciones-clinicas')
+            ->call('editRecord', $evaluation->id)
+            ->assertRedirect(route('laboratorio.inicio', [
+                'editar_evaluacion' => $evaluation->id,
+                'trabajador' => $worker->id,
+                'desde_expediente' => 1,
+            ]));
+
+        Livewire::actingAs($user)
+            ->withQueryParams([
+                'editar_evaluacion' => $evaluation->id,
+                'trabajador' => $worker->id,
+                'desde_expediente' => 1,
+            ])
+            ->test(\App\Livewire\Laboratorio\Inicio::class)
+            ->assertSet('editingEvaluationId', $evaluation->id)
+            ->call('saveEvaluation')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, Clinico::query()->where('trabajador_id', $worker->id)->count());
+        $this->assertDatabaseHas('clinicos', ['id' => $evaluation->id, 'trabajador_id' => $worker->id]);
+    }
+
+    public function test_expediente_edits_history_through_the_existing_worker_form(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $history = $worker->historialLaboral()->create([
+            'gerencia_id' => Gerencia::query()->create(['nombre' => 'Reclutamiento'])->id,
+            'departamento_id' => Departamento::query()->create(['nombre' => 'Atracción'])->id,
+            'puesto_id' => Puesto::query()->create(['nombre' => 'Reclutador'])->id,
+            'obra_id' => Obra::query()->create(['nombre' => 'Obra Zacatecas'])->id,
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => null,
+            'salario_base' => '18000',
+            'salario_diario' => '600',
+            'registro_patronal' => 'REG-EXP-001',
+            'activo' => true,
+            'correo_laboral' => 'laboral@example.test',
+        ]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'historial_laboral' => ['view', 'update'],
+        ]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'historial-laboral')
+            ->call('editRecord', $history->id)
+            ->assertRedirect(route('trabajadores.historial-laboral', [
+                'trabajador' => $worker->id,
+                'editar' => $history->id,
+                'desde_expediente' => 1,
+            ]));
+
+        Livewire::actingAs($user)
+            ->withQueryParams(['editar' => $history->id, 'desde_expediente' => 1])
+            ->test(\App\Livewire\Trabajadores\HistorialLaboral::class, ['trabajador' => $worker])
+            ->assertSet('editingId', $history->id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, HistorialTrabajador::query()->where('trabajador_id', $worker->id)->count());
+        $this->assertDatabaseHas('historial_trabajadores', ['id' => $history->id]);
+    }
+
+    public function test_expediente_edits_worker_sizes_through_the_existing_security_form(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $profile = $worker->datosEppTr()->create(['talla_zapatos' => '27']);
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Seguridad');
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'epp-asignado')
+            ->assertSee('Editar tallas')
+            ->call('editSizeProfile')
+            ->assertRedirect(route('seguridad.inicio', [
+                'editar_tallas' => $worker->id,
+                'desde_expediente' => 1,
+            ]));
+
+        Livewire::actingAs($user)
+            ->withQueryParams(['editar_tallas' => $worker->id, 'desde_expediente' => 1])
+            ->test(\App\Livewire\Seguridad\Inicio::class)
+            ->assertSet('sizeWorkerId', $worker->id)
+            ->set('sizeForm.talla_zapatos', '28')
+            ->call('saveWorkerSizes')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('trabajadores.expediente', [
+                'trabajador' => $worker->id,
+                'seccion' => 'epp-asignado',
+            ]));
+
+        $this->assertSame(1, DatosEppTr::query()->where('trabajador_id', $worker->id)->count());
+        $this->assertSame('28', $profile->fresh()->talla_zapatos);
+    }
+
+    public function test_expediente_updates_equipment_assignment_through_the_existing_systems_action(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $worksite = Obra::query()->create(['nombre' => 'Obra Sistemas']);
+        $equipment = EquipoElectronico::query()->create([
+            'obra_id' => $worksite->id,
+            'act_ina' => 'activo',
+            'marca' => 'CAVI',
+            'modelo' => 'Modelo 1',
+            'no_serie' => 'SERIE-EXP-001',
+            'procesador' => 'Procesador 1',
+            'color' => 'Negro',
+            'hd' => '512GB',
+            'ram' => '16GB',
+            'os' => 'Linux',
+            'fecha_alta' => '2026-11-23',
+            'costos' => 15000,
+            'tipo_dispositivo' => 'Computadora',
+        ]);
+        $assignment = EquipoAsignado::query()->create([
+            'equipo_electronico_id' => $equipment->id,
+            'trabajador_id' => $worker->id,
+            'fecha_alta' => '2026-11-23',
+            'fecha_baja' => null,
+        ]);
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Sistemas');
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'equipo-asignado')
+            ->call('editRecord', $assignment->id)
+            ->assertRedirect(route('sistemas.inicio', [
+                'editar_asignacion' => $assignment->id,
+                'trabajador' => $worker->id,
+                'desde_expediente' => 1,
+            ]));
+
+        Livewire::actingAs($user)
+            ->withQueryParams([
+                'editar_asignacion' => $assignment->id,
+                'trabajador' => $worker->id,
+                'desde_expediente' => 1,
+            ])
+            ->test(\App\Livewire\Sistemas\Inicio::class)
+            ->assertSet('section', 'dispositivos-usuario')
+            ->call('releaseAssignment', $assignment->id)
+            ->assertRedirect(route('trabajadores.expediente', [
+                'trabajador' => $worker->id,
+                'seccion' => 'equipo-asignado',
+            ]));
+
+        $this->assertSame(1, EquipoAsignado::query()->where('trabajador_id', $worker->id)->count());
+        $this->assertNotNull($assignment->fresh()->fecha_baja);
     }
 
     public function test_photo_edit_preserves_old_file_on_failure_and_replaces_it_after_success(): void

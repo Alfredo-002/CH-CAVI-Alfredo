@@ -15,6 +15,7 @@ use App\Models\Escolaridad;
 use App\Models\HistorialTrabajador;
 use App\Models\Incapacidad;
 use App\Models\InformacionPersonal;
+use App\Models\Parentesco;
 use App\Models\Psicologia;
 use App\Models\Sancion;
 use App\Models\EstadoCivil;
@@ -64,6 +65,12 @@ class Expediente extends Component
     public ?int $selectedPsychologicalEvaluationId = null;
 
     public bool $editingInformation = false;
+
+    public ?string $editingRelatedSection = null;
+
+    public ?int $editingRelatedRecordId = null;
+
+    public array $relatedForm = [];
 
     public array $editForm = [
         'nt' => '',
@@ -150,6 +157,145 @@ class Expediente extends Component
     public function closePsychologicalEvaluation(): void
     {
         $this->selectedPsychologicalEvaluationId = null;
+    }
+
+    public function editRecord(int $recordId)
+    {
+        $routes = [
+            'historial-laboral' => 'trabajadores.historial-laboral',
+            'incapacidades' => 'nominas.inicio',
+            'vacaciones' => 'vacaciones.inicio',
+            'evaluaciones-clinicas' => 'laboratorio.inicio',
+            'evaluaciones-psicologicas' => 'psicologia.inicio',
+            'equipo-asignado' => 'sistemas.inicio',
+        ];
+        abort_unless(isset($routes[$this->section]), 404);
+
+        $record = $this->trabajador->{$this->sectionDefinitions()[$this->section]['relation']}()
+            ->findOrFail($recordId);
+        $this->authorize('update', $record);
+
+        $parameters = match ($this->section) {
+            'historial-laboral' => [
+                'trabajador' => $this->trabajador->id,
+                'editar' => $record->id,
+                'desde_expediente' => 1,
+            ],
+            'incapacidades' => [
+                'editar_incapacidad' => $record->id,
+                'trabajador' => $this->trabajador->id,
+                'desde_expediente' => 1,
+            ],
+            'vacaciones' => [
+                'editar_vacacion' => $record->id,
+                'trabajador' => $this->trabajador->id,
+                'desde_expediente' => 1,
+            ],
+            'evaluaciones-clinicas' => [
+                'editar_evaluacion' => $record->id,
+                'trabajador' => $this->trabajador->id,
+                'desde_expediente' => 1,
+            ],
+            'evaluaciones-psicologicas' => [
+                'editar_evaluacion' => $record->id,
+                'trabajador' => $this->trabajador->id,
+                'desde_expediente' => 1,
+            ],
+            'equipo-asignado' => [
+                'editar_asignacion' => $record->id,
+                'trabajador' => $this->trabajador->id,
+                'desde_expediente' => 1,
+            ],
+        };
+
+        return redirect()->route($routes[$this->section], $parameters);
+    }
+
+    public function editSizeProfile()
+    {
+        abort_unless($this->section === 'epp-asignado', 404);
+        $profile = $this->trabajador->datosEppTr;
+        abort_unless($profile, 404);
+        $this->authorize('update', $profile);
+
+        return redirect()->route('seguridad.inicio', [
+            'editar_tallas' => $this->trabajador->id,
+            'desde_expediente' => 1,
+        ]);
+    }
+
+    public function editRelatedRecord(int $recordId): void
+    {
+        abort_unless(in_array($this->section, [
+            'contactos-emergencia',
+            'dependientes-familiares',
+        ], true), 404);
+
+        $record = $this->trabajador->{$this->sectionDefinitions()[$this->section]['relation']}()
+            ->findOrFail($recordId);
+        $this->authorize('update', $record);
+
+        $this->editingRelatedSection = $this->section;
+        $this->editingRelatedRecordId = $record->id;
+        $this->relatedForm = $record->only($this->section === 'contactos-emergencia'
+            ? ['parentesco_id', 'emergencia_c', 'telefono_emergencia']
+            : [
+                'parentesco_id',
+                'nombre',
+                'apellido_paterno',
+                'apellido_materno',
+                'sexo',
+                'curp',
+                'es_beneficiario',
+            ]);
+        $this->resetValidation();
+    }
+
+    public function saveRelatedRecord(): void
+    {
+        abort_unless(
+            $this->editingRelatedRecordId !== null
+            && $this->section === $this->editingRelatedSection
+            && in_array($this->section, ['contactos-emergencia', 'dependientes-familiares'], true),
+            404,
+        );
+
+        $record = $this->trabajador->{$this->sectionDefinitions()[$this->section]['relation']}()
+            ->findOrFail($this->editingRelatedRecordId);
+        $this->authorize('update', $record);
+
+        $rules = $this->section === 'contactos-emergencia'
+            ? [
+                'relatedForm.parentesco_id' => ['required', 'integer', 'exists:parentescos,id'],
+                'relatedForm.emergencia_c' => ['required', 'string', 'max:50'],
+                'relatedForm.telefono_emergencia' => ['required', 'string', 'max:50'],
+            ]
+            : [
+                'relatedForm.parentesco_id' => ['required', 'integer', 'exists:parentescos,id'],
+                'relatedForm.nombre' => ['required', 'string', 'max:100'],
+                'relatedForm.apellido_paterno' => ['required', 'string', 'max:100'],
+                'relatedForm.apellido_materno' => ['nullable', 'string', 'max:100'],
+                'relatedForm.sexo' => ['required', Rule::in(['hombre', 'mujer'])],
+                'relatedForm.curp' => ['required', 'string', 'size:18'],
+                'relatedForm.es_beneficiario' => ['required', 'boolean'],
+            ];
+        $validated = $this->validate($rules)['relatedForm'];
+        $fields = array_map(
+            fn (string $field): string => substr($field, strlen('relatedForm.')),
+            array_keys($rules),
+        );
+        $record->update(Arr::only($validated, $fields));
+
+        $this->cancelRelatedEdit();
+        session()->flash('status', 'El registro quedó actualizado.');
+    }
+
+    public function cancelRelatedEdit(): void
+    {
+        $this->editingRelatedSection = null;
+        $this->editingRelatedRecordId = null;
+        $this->relatedForm = [];
+        $this->resetValidation();
     }
 
     public function editInformation(): void
@@ -313,6 +459,14 @@ class Expediente extends Component
         $this->authorizeCurrentSection();
 
         $definition = $this->sectionDefinitions()[$this->section];
+        $canEditRecords = in_array($this->section, [
+            'historial-laboral',
+            'incapacidades',
+            'vacaciones',
+            'evaluaciones-clinicas',
+            'evaluaciones-psicologicas',
+            'equipo-asignado',
+        ], true);
         $sections = array_filter(
             $this->sectionDefinitions(),
             fn (array $section, string $key): bool => $this->canViewSection($key),
@@ -331,12 +485,12 @@ class Expediente extends Component
             : null;
         $currentHistory = $this->trabajador->historialLaboral()
             ->whereDate('fecha_inicio', '<=', today()->toDateString())
-            ->with(['departamento', 'gerencia', 'obra', 'puesto'])
+            ->with(['departamento', 'gerenciaTrabajador', 'gerencia', 'obra', 'puesto'])
             ->orderByDesc('fecha_inicio')
             ->orderByDesc('id')
             ->first()
             ?? $this->trabajador->historialLaboral()
-                ->with(['departamento', 'gerencia', 'obra', 'puesto'])
+                ->with(['departamento', 'gerenciaTrabajador', 'gerencia', 'obra', 'puesto'])
                 ->orderByDesc('fecha_inicio')
                 ->orderByDesc('id')
                 ->first();
@@ -412,6 +566,7 @@ class Expediente extends Component
             'details' => $details,
             'records' => $records,
             'recordColumns' => $recordColumns,
+            'canEditRecords' => $canEditRecords,
             'clinicalEvaluation' => $clinicalEvaluation,
             'clinicalEvaluationGroups' => $clinicalEvaluationGroups,
             'psychologicalEvaluation' => $psychologicalEvaluation,
@@ -427,7 +582,8 @@ class Expediente extends Component
             'employmentSummary' => [
                 'Puesto actual' => $currentHistory?->puesto?->nombre ?? '—',
                 'Departamento actual' => $currentHistory?->departamento?->nombre ?? '—',
-                'Gerencia actual' => $currentHistory?->gerencia?->nombre ?? '—',
+                'Gerencia organizacional' => $currentHistory?->gerenciaTrabajador?->nombre ?? '—',
+                'Gerencia histórica (sistema anterior)' => $currentHistory?->gerencia?->nombre ?? '—',
                 'Obra actual' => $currentHistory?->obra?->nombre ?? '—',
                 'Estado laboral' => $currentHistory?->estado_vigencia ?? 'Sin historial',
             ],
@@ -438,6 +594,9 @@ class Expediente extends Component
                 : collect(),
             'estadosCiviles' => $this->editingInformation
                 ? EstadoCivil::query()->orderBy('nombre')->get()
+                : collect(),
+            'parentescos' => $this->editingRelatedRecordId !== null
+                ? Parentesco::query()->orderBy('nombre')->get()
                 : collect(),
         ])->layout('layouts.app', ['title' => 'Expediente | Capital Humano']);
     }
@@ -715,7 +874,8 @@ class Expediente extends Component
                 'model' => HistorialTrabajador::class,
                 'relation' => 'historialLaboral',
                 'columns' => [
-                    'Gerencia' => 'gerencia.nombre',
+                    'Gerencia organizacional' => 'gerenciaTrabajador.nombre',
+                    'Gerencia histórica (sistema anterior)' => 'gerencia.nombre',
                     'Departamento' => 'departamento.nombre',
                     'Puesto' => 'puesto.nombre',
                     'Obra' => 'obra.nombre',
@@ -728,7 +888,7 @@ class Expediente extends Component
                     'Correo laboral' => 'correo_laboral',
                     'Vigencia calculada' => 'estado_vigencia',
                 ],
-                'with' => ['gerencia', 'departamento', 'puesto', 'obra'],
+                'with' => ['gerenciaTrabajador', 'gerencia', 'departamento', 'puesto', 'obra'],
             ],
             'contratos' => [
                 'label' => 'Contratos',

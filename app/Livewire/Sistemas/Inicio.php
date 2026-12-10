@@ -12,6 +12,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -27,6 +28,9 @@ class Inicio extends Component
     public string $section = 'inicio';
     public string $search = '';
     public int $perPage = 10;
+
+    #[Locked]
+    public ?int $returnToExpedienteWorkerId = null;
 
     /*
     |--------------------------------------------------------------------------
@@ -101,6 +105,18 @@ class Inicio extends Component
         $this->asignacion_fecha_alta = now()->toDateString();
         $this->falla_fecha = now()->toDateString();
         $this->incidencia_fecha = now()->toDateString();
+
+        if (request()->boolean('desde_expediente')) {
+            $assignmentId = filter_var(request()->query('editar_asignacion'), FILTER_VALIDATE_INT);
+            $workerId = filter_var(request()->query('trabajador'), FILTER_VALIDATE_INT);
+            $assignment = EquipoAsignado::query()->findOrFail($assignmentId ?: 0);
+            abort_unless($workerId && $assignment->trabajador_id === $workerId, 404);
+            $this->authorize('update', $assignment);
+            $this->authorize('viewAny', EquipoAsignado::class);
+
+            $this->returnToExpedienteWorkerId = $workerId;
+            $this->section = 'dispositivos-usuario';
+        }
     }
 
     public function viewEquipoDetails(int $id): void
@@ -138,6 +154,7 @@ class Inicio extends Component
             'robo-extravio',
             'dispositivos-usuario',
             'inventario',
+            'reportes',
         ];
 
         abort_unless(in_array($section, $allowed, true), 404);
@@ -167,6 +184,8 @@ class Inicio extends Component
                 'viewAny',
                 EquipoAsignado::class
             ),
+
+            'reportes' => $this->authorizeReports(),
 
             default => $this->authorize(
                 'viewAny',
@@ -547,6 +566,17 @@ class Inicio extends Component
             'success',
             'El equipo quedó liberado correctamente.'
         );
+
+        if (
+            $this->returnToExpedienteWorkerId !== null
+            && $asignacion->trabajador_id === $this->returnToExpedienteWorkerId
+        ) {
+            session()->flash('status', 'La asignación del equipo quedó actualizada.');
+            redirect()->route('trabajadores.expediente', [
+                'trabajador' => $this->returnToExpedienteWorkerId,
+                'seccion' => 'equipo-asignado',
+            ]);
+        }
     }
 
     /*
@@ -812,5 +842,19 @@ class Inicio extends Component
         }
 
         return asset('storage/' . $path);
+    }
+
+    private function authorizeReports(): void
+    {
+        $user = auth()->user();
+        $canViewReport = $user->can('viewAny', EquipoElectronico::class)
+            || (
+                $user->can('viewAny', EquipoAsignado::class)
+                && $user->can('viewAny', Trabajador::class)
+            )
+            || $user->can('viewAny', FallaEquipoElectronico::class)
+            || $user->can('viewAny', IncidenciaEquipoElectronico::class);
+
+        abort_unless($canViewReport, 403);
     }
 }

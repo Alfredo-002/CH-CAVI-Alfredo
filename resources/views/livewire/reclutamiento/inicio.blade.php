@@ -108,15 +108,19 @@
                     </a>
                 @endcan
 
-                <div class="my-4 border-t border-slate-100"></div>
+                @can('viewAny', \App\Models\Trabajador::class)
+                    <div class="my-4 border-t border-slate-100"></div>
 
-                <div class="flex w-full rounded-xl px-4 py-3 text-sm font-medium text-slate-400">
-                    Reportes
-
-                    <span class="ml-auto text-[9px] font-bold uppercase">
-                        Próximamente
-                    </span>
-                </div>
+                    <button
+                        type="button"
+                        wire:click="openSection('reportes')"
+                        class="{{ $section === 'reportes'
+                            ? 'flex w-full items-center rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                            : 'flex w-full items-center rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
+                    >
+                        Reportes
+                    </button>
+                @endcan
 
             </nav>
 
@@ -199,6 +203,10 @@
                         {{ $message }}
                     </div>
                 @enderror
+
+                @if ($section === 'reportes')
+                    <livewire:reportes.generador />
+                @endif
 
                 {{-- INICIO --}}
                 @if ($section === 'inicio')
@@ -498,7 +506,7 @@
                                             </td>
 
                                             <td class="px-5 py-4 text-slate-600">
-                                                {{ $historialActual?->gerencia?->nombre ?? '—' }}
+                                                {{ $historialActual?->gerenciaTrabajador?->nombre ?? $historialActual?->gerencia?->nombre ?? '—' }}
                                             </td>
 
                                             <td class="px-5 py-4 text-slate-600">
@@ -731,7 +739,7 @@
 
                                                 <input
                                                     wire:model="{{ $catalog['input'] }}"
-                                                    maxlength="50"
+                                                    maxlength="255"
                                                     class="form-input mt-2 w-full min-w-0"
                                                 >
 
@@ -1005,7 +1013,7 @@
                                                                                         </p>
                                                                                     </td>
                                                                                     <td class="p-3">{{ $historial->trabajador->curp }}</td>
-                                                                                    <td class="p-3">{{ $historial->gerencia->nombre }}</td>
+                                                                                    <td class="p-3">{{ $historial->gerenciaTrabajador?->nombre ?? $historial->gerencia?->nombre ?? '—' }}</td>
                                                                                     <td class="p-3">{{ $historial->departamento->nombre }}</td>
                                                                                     <td class="p-3">{{ $historial->puesto->nombre }}</td>
                                                                                     <td class="p-3">{{ $historial->obra->nombre }}</td>

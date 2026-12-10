@@ -1,0 +1,49 @@
+Administración
+Afiliación
+Almacén
+Asistente de Gerencia/Dirección
+Calidad
+Capturista
+Choferes
+Compras
+Contabilidad e Impuestos
+Control Vehícular
+Cuentas por Cobrar
+Cuentas por Pagar
+Dirección General
+Intendencia
+Laboratorio Químico
+Lavanderia
+Licitaciones
+Logística y Abastecimiento
+Mantenimiento
+Mantenimiento Planta
+Maquinaria Pesada
+Mecánicos Zona Foránea
+Mercadotecnia
+Modulo Médico
+Nóminas
+Operacion Planta
+Operaciones
+Operativo
+Planeacion Interior Mina
+Planeacion Superficie
+Planta
+Planta de Beneficio Flotacion
+Planta de Beneficio Lixiviacion
+PLD
+Proyectos de Construcción
+Psicología
+Recepción
+Reclutamiento
+Recursos Humanos
+Relaciones Laborales
+Residencia
+Seguridad e Higiene
+Servicios Mantenimiento Planta
+Sistemas de Información
+Soldadores Planta de Beneficio Flotacion
+Soporte Técnico
+Transporte Especial
+Vetas
+Vigilantes

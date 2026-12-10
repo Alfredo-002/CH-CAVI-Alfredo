@@ -3,7 +3,7 @@
 namespace App\Livewire\Trabajadores;
 
 use App\Models\Departamento;
-use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
 use App\Models\HistorialTrabajador as HistorialTrabajadorModel;
 use App\Models\Obra;
 use App\Models\Puesto;
@@ -14,6 +14,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class HistorialLaboral extends Component
@@ -23,7 +24,7 @@ class HistorialLaboral extends Component
     public ?int $editingId = null;
 
     public array $form = [
-        'gerencia_id' => '',
+        'gerencia_trabajador_id' => '',
         'departamento_id' => '',
         'obra_id' => '',
         'puesto_id' => '',
@@ -36,10 +37,19 @@ class HistorialLaboral extends Component
         'correo_laboral' => '',
     ];
 
+    #[Locked]
+    public bool $returnToExpediente = false;
+
     public function mount(Trabajador $trabajador): void
     {
         $this->trabajador = $trabajador;
         $this->authorize('viewAny', HistorialTrabajadorModel::class);
+
+        if (request()->boolean('desde_expediente')) {
+            $historyId = filter_var(request()->query('editar'), FILTER_VALIDATE_INT);
+            $this->edit($historyId ?: 0);
+            $this->returnToExpediente = true;
+        }
     }
 
     public function save(): void
@@ -52,7 +62,7 @@ class HistorialLaboral extends Component
 
         $validated = $this->validate();
         $data = Arr::only($validated['form'], [
-            'gerencia_id',
+            'gerencia_trabajador_id',
             'departamento_id',
             'obra_id',
             'puesto_id',
@@ -65,6 +75,7 @@ class HistorialLaboral extends Component
             'correo_laboral',
         ]);
 
+        $historyId = $this->editingId;
         DB::transaction(function () use ($data): void {
             if ($this->editingId === null) {
                 $this->trabajador->historialLaboral()->create($data);
@@ -80,6 +91,13 @@ class HistorialLaboral extends Component
             : 'Registro de historial laboral actualizado.');
 
         $this->resetForm();
+
+        if ($this->returnToExpediente && $historyId !== null) {
+            redirect()->route('trabajadores.expediente', [
+                'trabajador' => $this->trabajador->id,
+                'seccion' => 'historial-laboral',
+            ]);
+        }
     }
 
     public function edit(int $historyId): void
@@ -89,7 +107,7 @@ class HistorialLaboral extends Component
 
         $this->editingId = $history->id;
         $this->form = [
-            'gerencia_id' => $history->gerencia_id,
+            'gerencia_trabajador_id' => $history->gerencia_trabajador_id,
             'departamento_id' => $history->departamento_id,
             'obra_id' => $history->obra_id,
             'puesto_id' => $history->puesto_id,
@@ -122,7 +140,7 @@ class HistorialLaboral extends Component
     protected function rules(): array
     {
         return [
-            'form.gerencia_id' => ['required', 'integer', 'exists:gerencias,id'],
+            'form.gerencia_trabajador_id' => ['required', 'integer', 'exists:gerencia_trabajadores,id'],
             'form.departamento_id' => $this->catalogRules('departamentos', 'departamento_id'),
             'form.obra_id' => $this->catalogRules('obras', 'obra_id'),
             'form.puesto_id' => $this->catalogRules('puestos', 'puesto_id'),
@@ -142,10 +160,10 @@ class HistorialLaboral extends Component
 
         return view('livewire.trabajadores.historial-laboral', [
             'historiales' => $this->trabajador->historialLaboral()
-                ->with(['gerencia', 'departamento', 'obra', 'puesto'])
+                ->with(['gerenciaTrabajador', 'gerencia', 'departamento', 'obra', 'puesto'])
                 ->orderByDesc('fecha_inicio')
                 ->get(),
-            'gerencias' => Gerencia::query()->orderBy('nombre')->get(),
+            'gerenciaTrabajadores' => GerenciaTrabajador::query()->orderBy('nombre')->get(),
             'departamentos' => $this->catalogOptions(Departamento::query(), 'departamento_id'),
             'obras' => $this->catalogOptions(Obra::query(), 'obra_id'),
             'puestos' => $this->catalogOptions(Puesto::query(), 'puesto_id'),
@@ -195,7 +213,7 @@ class HistorialLaboral extends Component
     {
         $this->editingId = null;
         $this->form = [
-            'gerencia_id' => '',
+            'gerencia_trabajador_id' => '',
             'departamento_id' => '',
             'obra_id' => '',
             'puesto_id' => '',

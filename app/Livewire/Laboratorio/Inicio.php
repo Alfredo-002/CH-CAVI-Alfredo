@@ -9,6 +9,7 @@ use App\Models\Trabajador;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -22,6 +23,9 @@ class Inicio extends Component
     public int $perPage = 10;
     public ?int $editingEvaluationId = null;
     public bool $showEvaluationForm = false;
+
+    #[Locked]
+    public ?int $returnToExpedienteWorkerId = null;
 
     public array $evaluationForm = [
         'trabajador_id' => '',
@@ -56,6 +60,16 @@ class Inicio extends Component
     public function mount(): void
     {
         $this->authorizeGerencia();
+
+        if (request()->boolean('desde_expediente')) {
+            $evaluationId = filter_var(request()->query('editar_evaluacion'), FILTER_VALIDATE_INT);
+            $workerId = filter_var(request()->query('trabajador'), FILTER_VALIDATE_INT);
+            $evaluation = Clinico::query()->findOrFail($evaluationId ?: 0);
+            abort_unless($workerId && $evaluation->trabajador_id === $workerId, 404);
+
+            $this->returnToExpedienteWorkerId = $workerId;
+            $this->editEvaluation($evaluation->id);
+        }
     }
 
     public function updatingSearch(): void
@@ -70,7 +84,7 @@ class Inicio extends Component
 
     public function openSection(string $section): void
     {
-        abort_unless(in_array($section, ['inicio', 'expedientes', 'evaluaciones'], true), 404);
+        abort_unless(in_array($section, ['inicio', 'expedientes', 'evaluaciones', 'reportes'], true), 404);
 
         $this->authorizeSection($section);
         $this->section = $section;
@@ -160,11 +174,22 @@ class Inicio extends Component
             'evaluationForm.descripcion' => ['nullable', 'string'],
         ])['evaluationForm'];
 
+        if ($this->returnToExpedienteWorkerId !== null) {
+            abort_unless((int) $validated['trabajador_id'] === $this->returnToExpedienteWorkerId, 404);
+        }
+
         $evaluation->fill($validated)->save();
         $this->showEvaluationForm = false;
         $this->editingEvaluationId = null;
         $this->resetListPages();
         session()->flash('status', 'Evaluación clínica guardada correctamente.');
+
+        if ($this->returnToExpedienteWorkerId !== null) {
+            redirect()->route('trabajadores.expediente', [
+                'trabajador' => $this->returnToExpedienteWorkerId,
+                'seccion' => 'evaluaciones-clinicas',
+            ]);
+        }
     }
 
     public function render()
@@ -296,7 +321,7 @@ class Inicio extends Component
     {
         match ($section) {
             'expedientes' => $this->authorize('viewAny', Trabajador::class),
-            'evaluaciones' => $this->authorize('viewAny', Clinico::class),
+            'evaluaciones', 'reportes' => $this->authorize('viewAny', Clinico::class),
             default => null,
         };
     }

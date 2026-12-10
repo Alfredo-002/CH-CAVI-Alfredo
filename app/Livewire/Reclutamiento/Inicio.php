@@ -136,6 +136,7 @@ class Inicio extends Component
             'inicio',
             'trabajadores',
             'catalogos',
+            'reportes',
         ];
 
         abort_unless(in_array($section, $allowed, true), 404);
@@ -147,6 +148,7 @@ class Inicio extends Component
             ),
 
             'catalogos' => $this->authorizeCatalogos(),
+            'reportes' => $this->authorize('viewAny', Trabajador::class),
 
             default => null,
         };
@@ -290,7 +292,7 @@ class Inicio extends Component
             'obraNombre' => [
                 'required',
                 'string',
-                'max:50',
+                'max:255',
             ],
         ]);
 
@@ -347,7 +349,7 @@ class Inicio extends Component
             'departamentoNombre' => [
                 'required',
                 'string',
-                'max:50',
+                'max:255',
             ],
         ]);
 
@@ -404,7 +406,7 @@ class Inicio extends Component
             'puestoNombre' => [
                 'required',
                 'string',
-                'max:50',
+                'max:255',
             ],
         ]);
 
@@ -493,6 +495,7 @@ class Inicio extends Component
                 'historialLaboral' => function ($query): void {
                     $query
                         ->with([
+                            'gerenciaTrabajador',
                             'gerencia',
                             'departamento',
                             'obra',
@@ -760,7 +763,7 @@ class Inicio extends Component
         };
 
         return $query
-            ->with(['trabajador', 'gerencia', 'departamento', 'obra', 'puesto'])
+            ->with(['trabajador', 'gerenciaTrabajador', 'gerencia', 'departamento', 'obra', 'puesto'])
             ->whereHas('trabajador', function (Builder $query): void {
                 $search = trim($this->catalogWorkersSearch);
 

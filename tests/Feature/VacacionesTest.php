@@ -521,7 +521,7 @@ class VacacionesTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_navigation_respects_policies_and_reports_are_upcoming(): void
+    public function test_navigation_respects_policies_and_hides_reports_without_permissions(): void
     {
         $user = $this->userWithVacationPermissions([
             'vacaciones' => ['view' => false],
@@ -531,8 +531,8 @@ class VacacionesTest extends TestCase
 
         $this->actingAs($user)->get('/vacaciones')
             ->assertOk()
-            ->assertSee('Reportes')
-            ->assertSee('Próximamente')
+            ->assertDontSee('Próximamente')
+            ->assertDontSee('Reportes')
             ->assertDontSee('wire:click="openSection(\'vacaciones\')"', false)
             ->assertDontSee('wire:click="openSection(\'expedientes\')"', false);
     }

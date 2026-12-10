@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Departamento;
 use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
 use App\Models\Obra;
 use App\Models\Puesto;
 use App\Models\TipoSangre;
@@ -61,7 +62,7 @@ class ApiAuthorizationTest extends TestCase
             'departamento_id' => Departamento::query()->create(['nombre' => 'Departamento'])->id,
             'obra_id' => Obra::query()->create(['nombre' => 'Obra'])->id,
             'puesto_id' => Puesto::query()->create(['nombre' => 'Puesto'])->id,
-            'gerencia_id' => Gerencia::query()->create(['nombre' => 'Gerencia'])->id,
+            'gerencia_trabajador_id' => GerenciaTrabajador::query()->create(['nombre' => 'Gerencia'])->id,
             'fecha_inicio' => '2026-01-01',
             'fecha_fin' => null,
             'salario_base' => '18000.00',
@@ -80,7 +81,14 @@ class ApiAuthorizationTest extends TestCase
         $this->postJson('/api/historial-trabajadores', $payload)->assertForbidden();
 
         $this->setPermission($user, 'historial_laboral', 'create', true);
+        $this->postJson('/api/historial-trabajadores', array_merge($payload, [
+            'gerencia_trabajador_id' => 999999,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['gerencia_trabajador_id']);
+
         $created = $this->postJson('/api/historial-trabajadores', $payload)->assertCreated();
+        $created->assertJsonPath('gerencia_id', null)
+            ->assertJsonPath('gerencia_trabajador_id', $payload['gerencia_trabajador_id']);
         $historyId = $created->json('id');
 
         $this->patchJson("/api/historial-trabajadores/{$historyId}", ['salario_base' => '19000.00'])

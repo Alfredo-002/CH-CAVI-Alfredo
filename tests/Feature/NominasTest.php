@@ -442,12 +442,12 @@ class NominasTest extends TestCase
         }
     }
 
-    public function test_reports_remain_marked_as_upcoming(): void
+    public function test_reports_are_available_to_users_with_report_permissions(): void
     {
         $this->actingAs($this->user())->get('/nominas')
             ->assertOk()
             ->assertSee('Reportes')
-            ->assertSee('Próximamente');
+            ->assertDontSee('Próximamente');
     }
 
     private function assertWorkerSearchReturns(Trabajador $worker, string $term): void

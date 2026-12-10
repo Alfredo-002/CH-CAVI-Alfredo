@@ -970,26 +970,26 @@
 
                     <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                         <div>
-                            <label for="hist-gerencia" class="field-label">
-                                Gerencia laboral *
+                            <label for="hist-gerencia-trabajador" class="field-label">
+                                Gerencia organizacional *
                             </label>
 
                             <select
-                                id="hist-gerencia"
-                                wire:model="historial.gerencia_id"
+                                id="hist-gerencia-trabajador"
+                                wire:model="historial.gerencia_trabajador_id"
                                 required
                                 class="form-input"
                             >
                                 <option value="">Selecciona...</option>
 
-                                @foreach ($gerencias as $gerencia)
-                                    <option value="{{ $gerencia->id }}">
-                                        {{ $gerencia->nombre }}
+                                @foreach ($gerenciaTrabajadores as $gerenciaTrabajador)
+                                    <option value="{{ $gerenciaTrabajador->id }}">
+                                        {{ $gerenciaTrabajador->nombre }}
                                     </option>
                                 @endforeach
                             </select>
 
-                            @error('historial.gerencia_id')
+                            @error('historial.gerencia_trabajador_id')
                                 <p class="field-error">{{ $message }}</p>
                             @enderror
                         </div>
@@ -1412,9 +1412,9 @@
 
                                 <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                                     <div>
-                                        <dt class="text-slate-500">Gerencia laboral</dt>
+                                        <dt class="text-slate-500">Gerencia organizacional</dt>
                                         <dd class="font-semibold">
-                                            {{ $gerencias->firstWhere('id', (int) $historial['gerencia_id'])?->nombre ?? '—' }}
+                                            {{ $gerenciaTrabajadores->firstWhere('id', (int) $historial['gerencia_trabajador_id'])?->nombre ?? '—' }}
                                         </dd>
                                     </div>
 

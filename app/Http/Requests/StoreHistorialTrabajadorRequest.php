@@ -19,7 +19,7 @@ class StoreHistorialTrabajadorRequest extends FormRequest
             'departamento_id' => ['required', 'integer', Rule::exists('departamentos', 'id')->where('activo', true)],
             'obra_id' => ['required', 'integer', Rule::exists('obras', 'id')->where('activo', true)],
             'puesto_id' => ['required', 'integer', Rule::exists('puestos', 'id')->where('activo', true)],
-            'gerencia_id' => ['required', 'integer', 'exists:gerencias,id'],
+            'gerencia_trabajador_id' => ['required', 'integer', 'exists:gerencia_trabajadores,id'],
             'fecha_inicio' => ['required', 'date'],
             'fecha_fin' => ['nullable', 'date'],
             'salario_base' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],

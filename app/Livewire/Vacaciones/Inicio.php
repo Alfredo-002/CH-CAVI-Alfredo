@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -40,9 +41,22 @@ class Inicio extends Component
         'tipo' => '',
     ];
 
+    #[Locked]
+    public ?int $returnToExpedienteWorkerId = null;
+
     public function mount(): void
     {
         $this->authorizeGerencia();
+
+        if (request()->boolean('desde_expediente')) {
+            $vacacionId = filter_var(request()->query('editar_vacacion'), FILTER_VALIDATE_INT);
+            $workerId = filter_var(request()->query('trabajador'), FILTER_VALIDATE_INT);
+            $vacacion = Vacacion::query()->findOrFail($vacacionId ?: 0);
+            abort_unless($workerId && $vacacion->trabajador_id === $workerId, 404);
+
+            $this->returnToExpedienteWorkerId = $workerId;
+            $this->editVacacion($vacacion->id);
+        }
     }
 
     public function updatedForm(mixed $value, ?string $key = null): void
@@ -179,6 +193,13 @@ class Inicio extends Component
             'form.fecha_fin' => ['required', 'date', 'after_or_equal:form.fecha_inicio'],
             'form.tipo' => ['required', 'string', 'max:50'],
         ])['form'];
+        if (
+            $this->returnToExpedienteWorkerId !== null
+            && (int) $validated['trabajador_id'] !== $this->returnToExpedienteWorkerId
+        ) {
+            abort(404);
+        }
+
         $incapacityOverlap = $this->vacationOverlapsIncapacity(
             (int) $validated['trabajador_id'],
             $validated['fecha_inicio'],
@@ -199,6 +220,13 @@ class Inicio extends Component
             'Vacación guardada correctamente.'
                 .($incapacityOverlap ? ' Advertencia: el periodo se superpone con una incapacidad registrada.' : ''),
         );
+
+        if ($this->returnToExpedienteWorkerId !== null) {
+            redirect()->route('trabajadores.expediente', [
+                'trabajador' => $this->returnToExpedienteWorkerId,
+                'seccion' => 'vacaciones',
+            ]);
+        }
     }
 
     public function render()
@@ -397,7 +425,7 @@ class Inicio extends Component
 
     private function authorizeSection(string $section): void
     {
-        if (in_array($section, ['vacaciones', 'historial'], true)) {
+        if (in_array($section, ['vacaciones', 'historial', 'reportes'], true)) {
             $this->authorize('viewAny', Vacacion::class);
             $this->authorize('viewAny', Trabajador::class);
         }

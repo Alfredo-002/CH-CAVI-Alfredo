@@ -379,7 +379,7 @@ class LaboratorioTest extends TestCase
             ->assertDontSee('Expedientes')
             ->assertSee('Evaluaciones clínicas')
             ->assertSee('Reportes')
-            ->assertSee('Próximamente');
+            ->assertDontSee('Próximamente');
     }
 
     public function test_existing_gerencias_redirect_to_their_panels(): void

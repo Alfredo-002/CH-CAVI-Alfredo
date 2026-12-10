@@ -277,6 +277,15 @@
                                         <h3 id="epp-size-profile-heading" class="mt-1 text-lg font-black text-slate-950">Perfil de tallas EPP</h3>
                                     </div>
                                     @if ($sizeProfile)
+                                        @can('update', $sizeProfile)
+                                            <button
+                                                type="button"
+                                                wire:click="editSizeProfile"
+                                                class="mb-4 rounded-lg bg-red-900 px-4 py-2 text-sm font-bold text-white hover:bg-red-800"
+                                            >
+                                                Editar tallas
+                                            </button>
+                                        @endcan
                                         <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                                             @foreach ([
                                                 'Calzado' => 'talla_zapatos',
@@ -300,6 +309,72 @@
                                 </section>
                             @endif
                             <h3 class="mt-8 text-lg font-black text-slate-950">Historial de EPP asignado</h3>
+                        @endif
+
+                        @if ($editingRelatedSection === $currentSectionKey)
+                            <form wire:submit="saveRelatedRecord" class="mb-6 space-y-5 rounded-2xl border border-red-100 bg-red-50/40 p-5">
+                                <h3 class="text-lg font-black text-slate-950">
+                                    {{ $currentSectionKey === 'contactos-emergencia' ? 'Editar contacto de emergencia' : 'Editar dependiente familiar' }}
+                                </h3>
+                                <label class="block">
+                                    <span class="text-sm font-semibold text-slate-700">Parentesco</span>
+                                    <select wire:model="relatedForm.parentesco_id" class="form-input mt-2 w-full">
+                                        <option value="">Selecciona...</option>
+                                        @foreach ($parentescos as $parentesco)
+                                            <option value="{{ $parentesco->id }}">{{ $parentesco->nombre }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('relatedForm.parentesco_id')<span class="field-error">{{ $message }}</span>@enderror
+                                </label>
+
+                                @if ($currentSectionKey === 'contactos-emergencia')
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <label>
+                                            <span class="text-sm font-semibold text-slate-700">Nombre</span>
+                                            <input wire:model="relatedForm.emergencia_c" maxlength="50" class="form-input mt-2 w-full">
+                                            @error('relatedForm.emergencia_c')<span class="field-error">{{ $message }}</span>@enderror
+                                        </label>
+                                        <label>
+                                            <span class="text-sm font-semibold text-slate-700">Teléfono</span>
+                                            <input wire:model="relatedForm.telefono_emergencia" maxlength="50" class="form-input mt-2 w-full">
+                                            @error('relatedForm.telefono_emergencia')<span class="field-error">{{ $message }}</span>@enderror
+                                        </label>
+                                    </div>
+                                @else
+                                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                        @foreach ([
+                                            'nombre' => ['Nombre', 100],
+                                            'apellido_paterno' => ['Apellido paterno', 100],
+                                            'apellido_materno' => ['Apellido materno', 100],
+                                            'curp' => ['CURP', 18],
+                                        ] as $field => [$label, $max])
+                                            <label>
+                                                <span class="text-sm font-semibold text-slate-700">{{ $label }}</span>
+                                                <input wire:model="relatedForm.{{ $field }}" maxlength="{{ $max }}" class="form-input mt-2 w-full">
+                                                @error('relatedForm.'.$field)<span class="field-error">{{ $message }}</span>@enderror
+                                            </label>
+                                        @endforeach
+                                        <label>
+                                            <span class="text-sm font-semibold text-slate-700">Sexo</span>
+                                            <select wire:model="relatedForm.sexo" class="form-input mt-2 w-full">
+                                                <option value="">Selecciona...</option>
+                                                <option value="hombre">Hombre</option>
+                                                <option value="mujer">Mujer</option>
+                                            </select>
+                                            @error('relatedForm.sexo')<span class="field-error">{{ $message }}</span>@enderror
+                                        </label>
+                                        <label class="flex items-center gap-3 self-end rounded-xl border border-slate-200 bg-white px-4 py-3">
+                                            <input type="checkbox" wire:model="relatedForm.es_beneficiario" class="rounded border-slate-300 text-red-900 focus:ring-red-800">
+                                            <span class="text-sm font-semibold text-slate-700">Beneficiario</span>
+                                        </label>
+                                    </div>
+                                @endif
+
+                                <div class="flex justify-end gap-3">
+                                    <button type="button" wire:click="cancelRelatedEdit" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700">Cancelar</button>
+                                    <button type="submit" class="rounded-xl bg-red-900 px-5 py-2 text-sm font-bold text-white hover:bg-red-800">Guardar cambios</button>
+                                </div>
+                            </form>
                         @endif
 
                         @if ($currentSectionKey === 'datos-generales')
@@ -339,6 +414,12 @@
                                                 <th scope="col" class="whitespace-nowrap px-4 py-3">{{ $label }}</th>
                                             @endforeach
                                             @if (in_array($currentSectionKey, ['evaluaciones-clinicas', 'evaluaciones-psicologicas'], true))
+                                                <th scope="col" class="whitespace-nowrap px-4 py-3">Detalle</th>
+                                                <th scope="col" class="whitespace-nowrap px-4 py-3">Edición</th>
+                                            @elseif ($canEditRecords)
+                                                <th scope="col" class="whitespace-nowrap px-4 py-3">Acciones</th>
+                                            @endif
+                                            @if (in_array($currentSectionKey, ['contactos-emergencia', 'dependientes-familiares'], true))
                                                 <th scope="col" class="whitespace-nowrap px-4 py-3">Acciones</th>
                                             @endif
                                         </tr>
@@ -393,6 +474,47 @@
                                                         >
                                                             Ver evaluación completa
                                                         </button>
+                                                    </td>
+                                                @endif
+                                                @if ($canEditRecords && ! in_array($currentSectionKey, ['evaluaciones-clinicas', 'evaluaciones-psicologicas'], true))
+                                                    <td class="whitespace-nowrap px-4 py-3">
+                                                        @if ($currentSectionKey !== 'equipo-asignado' || $record->fecha_baja === null)
+                                                            @can('update', $record)
+                                                                <button
+                                                                    type="button"
+                                                                    wire:click="editRecord({{ $record->id }})"
+                                                                    class="font-bold text-red-800 hover:text-red-950"
+                                                                >
+                                                                    Editar
+                                                                </button>
+                                                            @endcan
+                                                        @endif
+                                                    </td>
+                                                @endif
+                                                @if ($canEditRecords && in_array($currentSectionKey, ['evaluaciones-clinicas', 'evaluaciones-psicologicas'], true))
+                                                    <td class="whitespace-nowrap px-4 py-3">
+                                                        @can('update', $record)
+                                                            <button
+                                                                type="button"
+                                                                wire:click="editRecord({{ $record->id }})"
+                                                                class="font-bold text-red-800 hover:text-red-950"
+                                                            >
+                                                                Editar
+                                                            </button>
+                                                        @endcan
+                                                    </td>
+                                                @endif
+                                                @if (in_array($currentSectionKey, ['contactos-emergencia', 'dependientes-familiares'], true))
+                                                    <td class="whitespace-nowrap px-4 py-3">
+                                                        @can('update', $record)
+                                                            <button
+                                                                type="button"
+                                                                wire:click="editRelatedRecord({{ $record->id }})"
+                                                                class="font-bold text-red-800 hover:text-red-950"
+                                                            >
+                                                                Editar
+                                                            </button>
+                                                        @endcan
                                                     </td>
                                                 @endif
                                             </tr>

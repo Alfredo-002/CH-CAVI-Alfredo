@@ -1,0 +1,326 @@
+Administrativo
+Asistente de Gerencia
+Asistente de Residente
+Auditor Interno
+Auxiliar administrativo
+Auxiliar de Asistente Residente
+Auxiliar de Bomba
+Auxiliar de Bomba "C"
+Auxiliar de encargado de área A
+Auxiliar de encargado de área B
+Auxiliar de Paramédico
+Auxiliar de Paramédico
+Auxiliar de Paramedico "A"
+Auxiliar de Residente "B"
+Auxiliar de seguridad
+Auxiliar de seguridad A
+Auxiliar de seguridad B
+Auxiliar de seguridad C
+Auxiliar de sistemas de informática
+Auxiliar de SST y Primeros Auxilios
+Auxiliar de supervisor
+Auxiliar de supervisor de obra A
+Auxiliar de supervisor de obra B
+Auxiliar de Supervisor Dosificadora
+Auxiliar de Topógrafo "A"
+Auxiliar General de Residente
+Auxiliar General de Residente de Obra
+Auxiliar Tipo A de Residente de Obra
+Auxiliar tipo A de Residente de Obra
+Auxiliar tipo B de Residente de Obra
+Ayudante Albañil
+Ayudante Albañil
+Ayudante Albañil "A"
+Ayudante Albañil "B"
+Ayudante Albañil "C"
+Ayudante de Albañil Nuevo Ingreso
+Ayudante de Albañil Nuevo Ingreso
+AYUDANTE DE LIMPIEZA
+Ayudante de limpieza A
+Ayudante de limpieza B
+Ayudante de maquinaria pesada y camión de carga
+Ayudante de maquinaria pesada y camión revolvedor ...
+Ayudante de maquinaria pesada y camión revolvedor ...
+Ayudante de Pintor
+Ayudante de Soldador
+Ayudante de Tornero
+Ayudante Eléctrico
+Ayudante Eléctrico "A"
+Ayudante Eléctrico "B"
+Ayudante Eléctrico "C"
+Ayudante Eléctrico "D"
+Ayudante Eléctrico "E"
+Ayudante Especial General
+Ayudante general
+Ayudante Instrumentista
+Ayudante Mecánico
+Ayudante Mecánico "A"
+Ayudante Mecánico "B"
+Ayudante Mecánico "C"
+Ayudante Mecánico "D"
+Ayudante Mecánico "E"
+Ayudante Soldador
+Ayudante Soldador "A"
+Ayudante Soldador "B"
+Ayudante Soldador "C"
+Ayudante Soldador "D"
+Ayudante Soldador "E"
+Ayudante Soldador "F"
+Ayudante Soldador Mecánico
+Ayudante Soldador Mécanico "A"
+Ayudante Soldador Mécanico "A"
+Ayudante Soldador Mécanico "B"
+Ayudante Soldador Mécanico "C"
+Cabo
+Capturista
+Chofer
+Chofer "Líder"
+Chofer de autobús
+Chofer de Autobús Especial
+Chofer de autobús T48
+Chofer de autobús T70
+Chofer de equipo de transporte normal
+Chofer de Fletes y Embalaje Tipo "A"
+Chofer de Fletes y Embalaje Tipo A
+Chofer de Fletes y Embalaje Tipo B
+Chofer de Transporte de Personal "A"
+Chofer de Transporte de Personal "B"
+Chofer de Transporte de Personal "C"
+Chofer de Transporte de Personal "D"
+Chofer General del Director Tipo A
+Chofer General del Director Tipo B
+Chofer local
+Chofer local y encargado de almacén "Líder"
+Chofer local y foráneo
+Contralor de Almacén
+Coordinador de área A
+Coordinador de área B
+Coordinador de Calidad
+Coordinador de Intendencia
+Coordinador de Procesamiento "A"
+Coordinador General de Compras "A"
+Coordinadora de intendencia
+Director "A"
+Director "B"
+Director de Grupo CAVI
+Director General 
+Director general
+Encargada de limpieza
+Encargado de almacén
+Encargado de área
+Encargado de área administrativa
+Especial Albañil
+Especial Albañil "A"
+Especial Albañil "B"
+Especial Albañil "C"
+Especial Albañil "D"
+Especial Albañil "E"
+Especial Eléctrico "A"
+Especial Eléctrico "B"
+Especial Eléctrico "C"
+Especial Eléctrico "D"
+Especial Instrumentista
+Especial Instrumentista "A"
+Especial Instrumentista "B"
+Especial Instrumentista "C"
+Especial Instrumentista "D"
+Especial mantenimiento en filtros "A"
+Especial Mecánico
+Especial Mecánico "A"
+Especial Mecánico "B"
+Especial Mecánico "C"
+Especial Mecánico "D"
+Especial Mecanico "E"
+Especial Mecanico Inspector Predictivo "B"
+Especial Soldador "A"
+Especial Soldador "B"
+Especial Soldador "C"
+Especial Soldador "D"
+Especial Soldador "E"
+Gerente
+Gerente "A"
+Gerente "B"
+Gerente "C"
+Gerente "D"
+Gerente "E"
+Gerente "F"
+Gerente Tipo A
+Gerente Tipo B
+Gerente Tipo C
+Gerente Tipo D
+Gerente Tipo E
+Gerente Tipo F
+Gerentes Generales y Socio / Gerente De Compras
+Jardinero
+Jefatura Especial de Laboratorio Químico
+Jefe Analista
+Jefe de Categoría "D"
+Jefe de Control de Inventarios
+Jefe de Departamento
+Jefe de departamento A
+Jefe de departamento B
+Jefe de departamento C
+Jefe de departamento D
+Jefe de Departamento General
+Jefe de Departamento General "A"
+Jefe de Departamento General "C"
+Jefe Especial Área de Costos
+Jefe General Analista
+Lavacoches
+Lider de Sistemas de Gestion de Calidad
+Mecánico Eléctrico Especial A
+Mecánico General Mina San Julian "A"
+Mecánico General Tipo A
+Mecánico General Tipo B
+Mecánico General Tipo C
+Médico general
+Médico Tipo A
+Médico Tipo B
+Médico Tipo C
+Médico Tipo D
+Montador primera
+Oficial Albañil
+Oficial Albañil
+Oficial Albañil "A"
+Oficial Albañil "A"
+Oficial Albañil "B"
+Oficial Eléctrico 
+Oficial Eléctrico "A"
+Oficial Eléctrico "B"
+Oficial Especial Albañil "A"
+Oficial Especial Mecánico
+Oficial General de Mantenimiento
+Oficial General en Mantenimiento "Líder"
+Oficial Instrumentista
+Oficial Instrumentista "A"
+Oficial Instrumentista "B"
+Oficial Instrumentista "C"
+Oficial Mantenimiento en Filtros
+Oficial mantenimiento en filtros "A"
+Oficial mantenimiento en filtros "B"
+Oficial mantenimiento en filtros "C"
+Oficial Mecánico
+Oficial Mecánico "A"
+Oficial Mecánico "B"
+Oficial Mecánico "C"
+Oficial Mecanico "D"
+Oficial Soldador
+Oficial Soldador "A"
+Oficial Soldador "B"
+Oficial Soldador "C"
+Oficial Soldador "D"
+Oficial Soldador "E"
+Oficial Soldador "F"
+Oficial Soldador Mecánico
+Oficial Soldador Mecánico "A"
+Oficial Soldador Mecánico "B"
+Oficial Soldador Mecánico "C"
+Operador Autobús de Pasajeros a Distancia A
+Operador Autobús de Pasajeros a Distancia B
+Operador Autobús de Pasajeros a Distancia C
+Operador de autobús de pasajeros a larga distancia...
+Operador de autobús de pasajeros a larga distancia...
+Operador de autobús de pasajeros a larga distancia...
+Operador de bomba
+Operador de camión revolvedor y bomba "A"
+Operador de camión revolvedor y bomba "B"
+Operador de camión revolvedor y bomba "C"
+Operador de camión revolvedor y bomba "C"
+Operador de Equipo Industrial "B" 
+Operador de maquinaria pesada y camión de carga
+Operador de Maquinaria Pesada y Camión Revolvedor ...
+Operador de Maquinaria Pesada y Camión Revolvedor ...
+Operador de Maquinaria Pesada y Camión Revolvedor ...
+Operador de Maquinaria Pesada y Camión Revolvedor ...
+Operador de Maquinaria Pesada y Camión Revolvedor ...
+Operador de Retroexcavadora "B"
+Operador de Trompo
+Operador maquinaria pesada y camión de carga espec...
+Operador Multifuncional
+Operador San Julián
+Paramédico "A"
+Paramédico "B"
+Paramédico "C"
+Paramédico General
+Personal de Intendencia "A"
+Personal de Intendencia "B"
+Personal de Intendencia "C"
+Personal de Intendencia "D"
+Personal de Intendencia Zona Corporativo "A"
+Personal de Intendencia Zona Corporativo "B"
+Personal de Intendencia Zona Corporativo "C"
+Personal de Intendencia Zona Corporativo "C"
+Personal de Intendencia Zona Corporativo "D"
+Practicante Minera
+Presidente 
+Programador de mantenimiento
+Programador de sistemas
+Químico
+Químico Farmacobiólogo
+Recepcionista "A"
+Recepcionista "B"
+Recepcionista "C"
+Recepcionista "D"
+Residente de maquinaria pesada
+Residente de Maquinaria Pesada "C"
+Residente de mecánicos "C"
+Residente de Obra
+Residente de obra A
+Residente de obra B
+Residente de obra general
+Residente de obra Nuevo Ingreso
+Residente General
+Soldador de Primera
+Soldador de Segunda
+Soldador Especial
+Soldador Especial "B"
+Subdirector general
+Superintendente de Seguridad C
+Superintendente de Seguridad D
+Superintendente de Seguridad Zona Corporativo Tipo...
+Superintendente de Seguridad Zona Corporativo Tipo...
+Superintendente de Seguridad Zona Corporativo Tipo...
+Supervisor
+Supervisor ambiental
+Supervisor de dosificadora
+Supervisor de obra
+Supervisor de Obra "2"
+Supervisor de obra A
+Supervisor de obra B
+Supervisor de obra C
+Supervisor de obra D
+Supervisor de obra E
+Supervisor de obra General
+Supervisor de seguridad
+Supervisor de Seguridad "A"
+Supervisor de seguridad B
+Supervisor de seguridad C
+Supervisor de seguridad D
+Supervisor de seguridad E
+Supervisor General B
+Supervisor General de Almacén
+Supervisor general de obra A
+Supervisor general de obra B
+Supervisor general de seguridad
+Supervisor General de Seguridad "B"
+Supervisor General de Seguridad A
+Supervisor General de Seguridad C
+Supervisor Mecánico "A"
+Tecnico en Monitoreo de Lineas de Descarga a Depos...
+Técnico en Monitoreo de Líneas de Descarga a Depós...
+Técnico Soldador
+Topógrafo "A"
+Topógrafo "B"
+Topógrafo "C"
+Topógrafo "D"
+Topógrafo "E"
+Vigilante "C"
+Vigilante "D"
+Vigilante A
+Vigilante diurno
+Vigilante Especial "A"
+Vigilante Especial "B"
+Vigilante nocturno "Líder"
+Vigilante nocturno categoría 2
+Vigilante nocturno categoría 2
+Vigilante Nocturno Líder "A"

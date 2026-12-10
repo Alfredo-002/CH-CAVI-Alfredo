@@ -1,0 +1,104 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+class ObraSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        $obras = [
+            'Sabinas Mantenimiento',
+            'Proyecto San Julián',
+            'Obra Civil San Julián',
+            'Saucito Mantenimiento',
+            'Obra Civil Saucito',
+            'Minera La Herradura',
+            'Corporativo/Administrativo',
+            'Obras Sombrerete',
+            'Compras',
+            'Tocayos Agosto 2019',
+            'Mantenimiento Multifuncional',
+            'Línea de Carpintería',
+            'Reubicación de Compresores',
+            'Restauración de Depósito de Jales La Noria',
+            'Reubicación Corporativo',
+            'Ensacado de Especialidades Químicas del Rey',
+            'Molino Vertical Tizapa',
+            'Molino Vertical Sabinas',
+            'Cecilia Castrejón / Col. Coronel',
+            'Campamento Zona Militar San Julián',
+            'Renta de Maquinaria y Transportes Grupo Cavi',
+            'Sucursal Activo Fijo',
+            'Concretos CAVI',
+            'Sucursal Planta de Paileria Soldadura y Blindaje d...',
+            'Cabañas Doroteo Arango Sombrerete',
+            'Palmilla',
+            'Juan Segovia',
+            'Palmilla Taller',
+            'Casa Zeida',
+            'Palmilla Casa Ignacio Castrejon',
+            'Sonia Román',
+            'Tempo Metodista',
+            'Saucito Campamentos',
+            'Jorge Olvera',
+            'Palmilla Oficina',
+            'Luis Moya',
+            'Saucito',
+            'Casa Ignacio Castrejon',
+            'Palmilla Sala de Juntas',
+            'Pileta de Agregados',
+            'Estacionamiento Palmilla',
+            'Cecilia Castrejon Sombrerete',
+            'Casa Muestra 3',
+            'Aurelio Valles',
+            'Campamento',
+            'Guadalupe Luevanos',
+            'C. Ignacio Zaragoza',
+            'Bodega Departamento Jorge Olvera',
+            'Imagen Urbana',
+            'Renovación Velaria Sain Alto 2016',
+            'Tocayos Seguimiento PROFEPA',
+            'Nuevas Oficinas de Reclutamiento',
+            'Palmilla Dosificadora',
+            'Dosificadora',
+            'Minera La Parrilla',
+            'Locales Tecnologico Sonia Román',
+            'Armando Santos Soriano',
+            'Martín Zamora',
+            'Cañada Sabinas Mantenimiento',
+            'Unidad Deportiva Ignacio',
+            'Minera El Pilon',
+            'Minera Tizapa',
+            'Polvorín San Julián',
+            'Celda Flash Planta 1,0 Sabinas',
+            'Bismark',
+            'Palmilla Nave',
+            'La Parrilla',
+            'Mantenimiento Planta de Beneficio Saucito',
+            'Incremento de Celdas de Flotación',
+            'Desconocida',
+            'Minera Madero',
+            'Cribas Derrick',
+            'Subestaciones',
+            'Minera San Julián',
+            'Servicios Generales de Construcción',
+            'JUANICIPIO MANTENIMIENTO',
+        ];
+
+        $data = array_map(function ($nombre) {
+            return [
+                'nombre_obra' => $nombre,
+                'created_at'  => now(),
+                'updated_at'  => now(),
+            ];
+        }, $obras);
+
+        DB::table('obra')->insert($data);
+    }
+}

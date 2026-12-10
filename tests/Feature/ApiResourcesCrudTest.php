@@ -16,6 +16,7 @@ use App\Models\Escolaridad;
 use App\Models\EstadoCivil;
 use App\Models\FallaEquipoElectronico;
 use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
 use App\Models\HistorialTrabajador;
 use App\Models\Incapacidad;
 use App\Models\InventarioEpp;
@@ -89,7 +90,7 @@ class ApiResourcesCrudTest extends TestCase
             'historial-trabajadores' => [
                 'historial-trabajadores',
                 HistorialTrabajador::class,
-                ['trabajador', 'departamento', 'obra', 'puesto', 'gerencia'],
+                ['trabajador', 'departamento', 'obra', 'puesto', 'gerencia', 'gerencia_trabajador'],
             ],
             'informacion-personal' => [
                 'informacion-personal',
@@ -369,7 +370,7 @@ class ApiResourcesCrudTest extends TestCase
                 'departamento_id' => Departamento::query()->create(['nombre' => 'Departamento API'])->id,
                 'obra_id' => Obra::query()->create(['nombre' => 'Obra API'])->id,
                 'puesto_id' => Puesto::query()->create(['nombre' => 'Puesto API'])->id,
-                'gerencia_id' => Gerencia::query()->create(['nombre' => 'Gerencia API'])->id,
+                'gerencia_trabajador_id' => GerenciaTrabajador::query()->create(['nombre' => 'Gerencia API'])->id,
                 'fecha_inicio' => '2026-01-01',
                 'fecha_fin' => null,
                 'salario_base' => '18000.00',

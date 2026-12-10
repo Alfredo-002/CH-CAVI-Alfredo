@@ -28,7 +28,7 @@ class TrabajadorWorkflowTest extends TestCase
             'tipo_usuario_id' => $administratorType->id,
         ]);
         $this->post('/login', [
-            'email' => $user->email,
+            'usuario' => $user->usuario,
             'password' => 'password',
         ])->assertRedirect('/inicio');
         $this->assertAuthenticatedAs($user);

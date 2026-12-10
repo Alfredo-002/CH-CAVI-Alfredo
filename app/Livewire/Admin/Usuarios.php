@@ -8,6 +8,7 @@ use App\Models\Trabajador;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -27,6 +28,7 @@ class Usuarios extends Component
     public ?int $editingId = null;
     public string $workerSearch = '';
     public int $workerPerPage = 10;
+    public array $workerAutofill = [];
 
     public array $form = [
         'name' => '',
@@ -117,6 +119,7 @@ class Usuarios extends Component
         $this->resetPage();
         $this->editingId = null;
         $this->showForm = true;
+        $this->workerAutofill = [];
 
         $this->form = [
             'name' => '',
@@ -140,6 +143,7 @@ class Usuarios extends Component
 
         $this->editingId = $user->id;
         $this->showForm = true;
+        $this->workerAutofill = [];
 
         $this->form = [
             'name' => $user->name,
@@ -165,7 +169,64 @@ class Usuarios extends Component
     {
         $this->showForm = false;
         $this->editingId = null;
+        $this->workerAutofill = [];
         $this->resetValidation();
+    }
+
+    public function updatedForm(mixed $value, ?string $key = null): void
+    {
+        if ($key !== 'trabajador_id' || $this->editingId !== null) {
+            return;
+        }
+
+        $this->resetValidation('form.trabajador_id');
+        $this->resetValidation('form.name');
+        $this->resetValidation('form.email');
+        $this->resetValidation('form.usuario');
+
+        if (! filled($value)) {
+            $this->clearWorkerAutofill();
+
+            return;
+        }
+
+        if (! is_scalar($value)) {
+            $this->clearWorkerAutofill();
+            $this->addError(
+                'form.trabajador_id',
+                'El trabajador seleccionado no existe o ya está asociado a una cuenta.'
+            );
+
+            return;
+        }
+
+        $worker = Trabajador::query()
+            ->with('informacionPersonal')
+            ->whereDoesntHave('usuarioCuenta')
+            ->find($value);
+
+        if ($worker === null) {
+            $this->clearWorkerAutofill();
+            $this->addError(
+                'form.trabajador_id',
+                'El trabajador seleccionado no existe o ya está asociado a una cuenta.'
+            );
+
+            return;
+        }
+
+        $this->form['name'] = trim(implode(' ', array_filter([
+            $worker->nombre,
+            $worker->apellido_paterno,
+            $worker->apellido_materno,
+        ])));
+        $this->form['email'] = $worker->informacionPersonal?->correo ?? '';
+        $this->form['usuario'] = $this->suggestWorkerUsername($worker);
+        $this->workerAutofill = [
+            'name' => $this->form['name'],
+            'email' => $this->form['email'],
+            'usuario' => $this->form['usuario'],
+        ];
     }
 
     public function save(): void
@@ -265,6 +326,13 @@ class Usuarios extends Component
                 Rule::exists('trabajadors', 'id'),
                 Rule::unique('users', 'trabajador_id')
                     ->ignore($this->editingId),
+                ...($this->editingId === null ? [
+                    function (string $attribute, mixed $value, \Closure $fail): void {
+                        if (filled($value) && ! Trabajador::query()->whereKey($value)->exists()) {
+                            $fail('El trabajador seleccionado no existe o no está disponible.');
+                        }
+                    },
+                ] : []),
             ],
 
             'form.gerencia_id' => [
@@ -596,6 +664,43 @@ class Usuarios extends Component
                 ]);
             }
         );
+    }
+
+    private function clearWorkerAutofill(): void
+    {
+        foreach (['name', 'email', 'usuario'] as $field) {
+            if (
+                array_key_exists($field, $this->workerAutofill)
+                && $this->form[$field] === $this->workerAutofill[$field]
+            ) {
+                $this->form[$field] = '';
+            }
+        }
+
+        $this->workerAutofill = [];
+    }
+
+    private function suggestWorkerUsername(Trabajador $worker): string
+    {
+        $name = trim(implode(' ', array_filter([
+            $worker->nombre,
+            $worker->apellido_paterno,
+            $worker->apellido_materno,
+        ])));
+        $base = Str::slug($name, '');
+        $base = $base !== '' ? $base : 'usuario';
+
+        for ($suffix = 1; ; $suffix++) {
+            $suffixText = $suffix === 1 ? '' : (string) $suffix;
+            $candidate = mb_substr($base, 0, 20 - mb_strlen($suffixText)).$suffixText;
+            $exists = User::query()
+                ->whereRaw('LOWER(usuario) = ?', [mb_strtolower($candidate)])
+                ->exists();
+
+            if (! $exists) {
+                return $candidate;
+            }
+        }
     }
 
     private function validateCentralAdminIdentity(array $form): void

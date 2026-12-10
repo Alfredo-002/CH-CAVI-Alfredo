@@ -15,7 +15,7 @@ use App\Models\DependienteFamiliar;
 use App\Models\Domicilio;
 use App\Models\EstadoCivil;
 use App\Models\Escolaridad;
-use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
 use App\Models\HistorialTrabajador;
 use App\Models\InformacionPersonal;
 use App\Models\Obra;
@@ -108,7 +108,7 @@ class Index extends Component
         'departamento_id' => '',
         'obra_id' => '',
         'puesto_id' => '',
-        'gerencia_id' => '',
+        'gerencia_trabajador_id' => '',
         'fecha_inicio' => '',
         'fecha_fin' => '',
         'salario_base' => '',
@@ -663,7 +663,7 @@ class Index extends Component
                     ->orderBy('nombre')
                     ->get(),
 
-                'gerencias' => Gerencia::query()
+                'gerenciaTrabajadores' => GerenciaTrabajador::query()
                     ->orderBy('nombre')
                     ->get(),
 
@@ -986,7 +986,7 @@ class Index extends Component
             'departamento_id' => '',
             'obra_id' => '',
             'puesto_id' => '',
-            'gerencia_id' => '',
+            'gerencia_trabajador_id' => '',
             'fecha_inicio' => '',
             'fecha_fin' => '',
             'salario_base' => '',

@@ -14,6 +14,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -37,6 +38,9 @@ class Inicio extends Component
     public bool $showCatalogForm = false;
     public bool $showInventoryForm = false;
     public int $perPage = 10;
+
+    #[Locked]
+    public ?int $returnToExpedienteWorkerId = null;
 
     public array $catalogForm = [
         'tipo_epp' => '',
@@ -67,6 +71,17 @@ class Inicio extends Component
     public function mount(): void
     {
         $this->authorizeGerencia();
+
+        if (request()->boolean('desde_expediente')) {
+            $workerId = filter_var(request()->query('editar_tallas'), FILTER_VALIDATE_INT);
+            $worker = Trabajador::query()->findOrFail($workerId ?: 0);
+            $this->authorize('view', $worker);
+            abort_unless($worker->datosEppTr, 404);
+            $this->authorize('update', $worker->datosEppTr);
+
+            $this->returnToExpedienteWorkerId = $worker->id;
+            $this->selectSizeWorker($worker->id);
+        }
     }
 
     public function updatingSearch(): void
@@ -512,6 +527,13 @@ class Inicio extends Component
         $worker->datosEppTr()->updateOrCreate([], $validated);
         $this->resetPage('sizeWorkersPage');
         session()->flash('status', 'Tallas del trabajador guardadas.');
+
+        if ($this->returnToExpedienteWorkerId !== null) {
+            redirect()->route('trabajadores.expediente', [
+                'trabajador' => $this->returnToExpedienteWorkerId,
+                'seccion' => 'epp-asignado',
+            ]);
+        }
     }
 
     public function editAssignment(int $assignmentId): void
@@ -960,6 +982,23 @@ class Inicio extends Component
     {
         if (in_array($section, ['activos', 'bajas'], true)) {
             $this->authorize('viewAny', Trabajador::class);
+        }
+
+        if ($section === 'reportes') {
+            $user = auth()->user();
+            $canViewReport = (
+                $user->can('viewAny', InventarioEpp::class)
+                && $user->can('viewAny', EquipoSeguridad::class)
+            ) || (
+                $user->can('viewAny', EppAsignado::class)
+                && $user->can('viewAny', EquipoSeguridad::class)
+                && $user->can('viewAny', Trabajador::class)
+            ) || (
+                $user->can('viewAny', DatosEppTr::class)
+                && $user->can('viewAny', Trabajador::class)
+            );
+
+            abort_unless($canViewReport, 403);
         }
 
         if ($section === 'epp') {

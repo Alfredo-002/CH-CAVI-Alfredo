@@ -23,7 +23,7 @@ class UpdateHistorialTrabajadorRequest extends FormRequest
             'departamento_id' => $this->catalogRules('departamentos', $historial, 'departamento_id'),
             'obra_id' => $this->catalogRules('obras', $historial, 'obra_id'),
             'puesto_id' => $this->catalogRules('puestos', $historial, 'puesto_id'),
-            'gerencia_id' => ['sometimes', 'required', 'integer', 'exists:gerencias,id'],
+            'gerencia_trabajador_id' => ['sometimes', 'required', 'integer', 'exists:gerencia_trabajadores,id'],
             'fecha_inicio' => ['sometimes', 'required', 'date'],
             'fecha_fin' => ['sometimes', 'nullable', 'date'],
             'salario_base' => ['sometimes', 'required', 'numeric', 'between:-99999999.99,99999999.99'],

@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Livewire\Admin\Usuarios;
 use App\Livewire\Usuarios\Permissions;
+use App\Models\EstadoCivil;
 use App\Models\Gerencia;
+use App\Models\InformacionPersonal;
 use App\Models\TipoUsuarioCh;
 use App\Models\Trabajador;
 use App\Models\User;
@@ -101,6 +103,103 @@ class AdminUsuariosTest extends TestCase
         $this->assertTrue(Hash::check('contraseña-segura-2026', $user->password));
         $this->assertSame($gerencia->id, $user->gerencia_id);
         $this->assertSame($tipo->id, $user->tipo_usuario_id);
+    }
+
+    public function test_selecting_worker_autofills_unique_account_data_without_changing_worker_records(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $worker = Trabajador::factory()->create([
+            'nombre' => 'María',
+            'apellido_paterno' => 'López',
+            'apellido_materno' => 'Ruiz',
+        ]);
+        $personalInfo = InformacionPersonal::query()->create([
+            'trabajador_id' => $worker->id,
+            'estado_civil_id' => EstadoCivil::query()->firstOrFail()->id,
+            'correo' => 'maria.lopez@example.test',
+        ]);
+        $workerSnapshot = $worker->fresh()->getAttributes();
+        $personalInfoSnapshot = $personalInfo->fresh()->getAttributes();
+        $this->createUser(User::TIPO_CONSULTA, 'Sistemas', 'marialopezruiz');
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => 'Sistemas']);
+        $tipo = TipoUsuarioCh::query()->where('nombre', User::TIPO_CONSULTA)->firstOrFail();
+
+        $component = Livewire::actingAs($admin)->test(Usuarios::class)
+            ->call('create')
+            ->set('form.trabajador_id', (string) $worker->id)
+            ->assertSet('form.name', 'María López Ruiz')
+            ->assertSet('form.email', 'maria.lopez@example.test')
+            ->assertSet('form.usuario', 'marialopezruiz2')
+            ->assertSet('form.password', '')
+            ->assertSet('form.password_confirmation', '');
+
+        $component
+            ->set('form.gerencia_id', (string) $gerencia->id)
+            ->set('form.tipo_usuario_id', (string) $tipo->id)
+            ->set('form.password', 'contraseña-segura-2026')
+            ->set('form.password_confirmation', 'contraseña-segura-2026')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $user = User::query()->where('trabajador_id', $worker->id)->firstOrFail();
+        $this->assertSame('María López Ruiz', $user->name);
+        $this->assertSame('maria.lopez@example.test', $user->email);
+        $this->assertSame('marialopezruiz2', $user->usuario);
+        $this->assertTrue(Hash::check('contraseña-segura-2026', $user->password));
+        $this->assertEquals($workerSnapshot, $worker->fresh()->getAttributes());
+        $this->assertEquals($personalInfoSnapshot, $personalInfo->fresh()->getAttributes());
+    }
+
+    public function test_changing_or_clearing_worker_preserves_manual_account_fields_and_other_selections(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $firstWorker = Trabajador::factory()->create([
+            'nombre' => 'Ana',
+            'apellido_paterno' => 'Pérez',
+            'apellido_materno' => 'Luna',
+        ]);
+        InformacionPersonal::query()->create([
+            'trabajador_id' => $firstWorker->id,
+            'estado_civil_id' => EstadoCivil::query()->firstOrFail()->id,
+            'correo' => 'ana.perez@example.test',
+        ]);
+        $secondWorker = Trabajador::factory()->create([
+            'nombre' => 'Beatriz',
+            'apellido_paterno' => 'García',
+            'apellido_materno' => 'Soto',
+        ]);
+        $gerencia = Gerencia::query()->firstOrCreate(['nombre' => 'Sistemas']);
+        $tipo = TipoUsuarioCh::query()->where('nombre', User::TIPO_CONSULTA)->firstOrFail();
+
+        $component = Livewire::actingAs($admin)->test(Usuarios::class)
+            ->call('create')
+            ->set('form.gerencia_id', (string) $gerencia->id)
+            ->set('form.tipo_usuario_id', (string) $tipo->id)
+            ->set('form.password', 'clave-manual-segura')
+            ->set('form.password_confirmation', 'clave-manual-segura')
+            ->set('form.trabajador_id', (string) $firstWorker->id)
+            ->set('form.trabajador_id', (string) $secondWorker->id)
+            ->assertSet('form.name', 'Beatriz García Soto')
+            ->assertSet('form.email', '')
+            ->assertSet('form.usuario', 'beatrizgarciasoto')
+            ->assertSet('form.gerencia_id', (string) $gerencia->id)
+            ->assertSet('form.tipo_usuario_id', (string) $tipo->id)
+            ->assertSet('form.password', 'clave-manual-segura')
+            ->assertSet('form.password_confirmation', 'clave-manual-segura')
+            ->set('form.trabajador_id', '')
+            ->assertSet('form.name', '')
+            ->assertSet('form.email', '')
+            ->assertSet('form.usuario', '')
+            ->set('form.trabajador_id', (string) $firstWorker->id)
+            ->set('form.name', 'Nombre manual')
+            ->set('form.email', 'manual@example.test')
+            ->set('form.usuario', 'usuario-manual')
+            ->set('form.trabajador_id', '')
+            ->assertSet('form.name', 'Nombre manual')
+            ->assertSet('form.email', 'manual@example.test')
+            ->assertSet('form.usuario', 'usuario-manual');
     }
 
     public function test_create_validates_catalogs_unique_fields_password_confirmation_and_reserved_admin_email(): void
@@ -237,7 +336,7 @@ class AdminUsuariosTest extends TestCase
         $admin = $this->createCentralAdmin();
 
         $this->post('/login', [
-            'email' => 'AdminUsers@cavi.com',
+            'usuario' => $admin->usuario,
             'password' => 'password',
         ])->assertRedirect('/inicio');
 
@@ -279,7 +378,7 @@ class AdminUsuariosTest extends TestCase
 
         auth()->logout();
         $this->post('/login', [
-            'email' => 'psicologia@example.test',
+            'usuario' => 'psicologia01',
             'password' => 'contraseña-segura-2026',
         ])->assertRedirect('/inicio');
 

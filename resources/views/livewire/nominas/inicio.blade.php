@@ -90,15 +90,22 @@
                     @endcan
                 @endcan
 
-                <button type="button" disabled class="flex w-full cursor-not-allowed items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-400">
-                    <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100">
-                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 4h14v16H5zM8 8h8M8 12h8m-8 4h5" />
-                        </svg>
-                    </span>
-                    Reportes
-                    <span class="ml-auto rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold uppercase tracking-wide">Próximamente</span>
-                </button>
+                @if (auth()->user()->can('viewAny', \App\Models\Trabajador::class) && (auth()->user()->can('viewAny', \App\Models\HistorialTrabajador::class) || auth()->user()->can('viewAny', \App\Models\Incapacidad::class)))
+                    <button
+                        type="button"
+                        wire:click="openSection('reportes')"
+                        class="{{ $section === 'reportes'
+                            ? 'flex w-full items-center gap-3 rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                            : 'flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
+                    >
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg {{ $section === 'reportes' ? 'bg-white/10' : 'bg-slate-100' }}">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 4h14v16H5zM8 8h8M8 12h8m-8 4h5" />
+                            </svg>
+                        </span>
+                        Reportes
+                    </button>
+                @endif
             </nav>
 
             <div class="border-t border-slate-100 p-4">
@@ -122,6 +129,10 @@
             <main class="space-y-6 px-10 py-8">
                 @if (session('status'))
                     <div role="status" class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">{{ session('status') }}</div>
+                @endif
+
+                @if ($section === 'reportes')
+                    <livewire:reportes.generador />
                 @endif
 
                 @if ($section === 'inicio')

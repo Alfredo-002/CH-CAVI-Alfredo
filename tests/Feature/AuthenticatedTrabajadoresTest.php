@@ -21,7 +21,10 @@ class AuthenticatedTrabajadoresTest extends TestCase
 
     public function test_worker_records_require_an_authorized_login_and_public_registration_is_disabled(): void
     {
-        $this->get('/login')->assertOk();
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('name="usuario"', false)
+            ->assertDontSee('name="email"', false);
         $this->get('/trabajadores')->assertRedirect('/login');
         $this->get('/register')->assertNotFound();
         $this->post('/register')->assertNotFound();
@@ -30,16 +33,30 @@ class AuthenticatedTrabajadoresTest extends TestCase
     public function test_authorized_user_can_login_and_logout(): void
     {
         $user = $this->centralAdmin();
+        $passwordHash = $user->password;
 
         $this->post('/login', [
-            'email' => $user->email,
+            'usuario' => $user->usuario,
             'password' => 'password',
         ])->assertRedirect('/inicio');
 
         $this->assertAuthenticatedAs($user);
+        $this->assertSame($passwordHash, $user->fresh()->password);
         $this->get('/trabajadores')->assertOk();
 
         $this->post('/logout')->assertRedirect('/');
+        $this->assertGuest();
+    }
+
+    public function test_email_is_not_accepted_as_the_login_identifier(): void
+    {
+        $user = $this->centralAdmin();
+
+        $this->post('/login', [
+            'usuario' => $user->email,
+            'password' => 'password',
+        ])->assertSessionHasErrors('usuario');
+
         $this->assertGuest();
     }
 

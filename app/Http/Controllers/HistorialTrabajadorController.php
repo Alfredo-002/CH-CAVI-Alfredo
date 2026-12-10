@@ -16,7 +16,7 @@ class HistorialTrabajadorController extends Controller
         return response()->json(
             $this->filterByWorker(
                 HistorialTrabajador::query()
-                    ->with(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia']),
+                    ->with(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia', 'gerenciaTrabajador']),
                 $request,
             )->get()
         );
@@ -28,7 +28,7 @@ class HistorialTrabajadorController extends Controller
 
         return response()->json(
             HistorialTrabajador::create($request->validated())
-                ->load(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia']),
+                ->load(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia', 'gerenciaTrabajador']),
             201
         );
     }
@@ -38,7 +38,7 @@ class HistorialTrabajadorController extends Controller
         $this->authorize('view', $historialTrabajador);
 
         return response()->json(
-            $historialTrabajador->load(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia'])
+            $historialTrabajador->load(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia', 'gerenciaTrabajador'])
         );
     }
 
@@ -49,7 +49,7 @@ class HistorialTrabajadorController extends Controller
         $historialTrabajador->update($request->validated());
 
         return response()->json(
-            $historialTrabajador->load(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia'])
+            $historialTrabajador->load(['trabajador', 'departamento', 'obra', 'puesto', 'gerencia', 'gerenciaTrabajador'])
         );
     }
 

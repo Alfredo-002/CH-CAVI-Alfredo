@@ -13,6 +13,6 @@ class UpdatePuestoRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['nombre' => ['sometimes', 'required', 'string', 'max:50']];
+        return ['nombre' => ['sometimes', 'required', 'string', 'max:255']];
     }
 }

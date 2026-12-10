@@ -8,6 +8,7 @@ use App\Models\Trabajador;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -25,6 +26,9 @@ class Inicio extends Component
     public ?int $trabajadorSeleccionadoId = null;
 
     public ?int $evaluacionId = null;
+
+    #[Locked]
+    public ?int $returnToExpedienteWorkerId = null;
 
     public string $inteligencia = '';
 
@@ -53,6 +57,17 @@ class Inicio extends Component
         $this->authorize('viewAny', Psicologia::class);
 
         $this->fecha_eval = now()->toDateString();
+
+        if (request()->boolean('desde_expediente')) {
+            $evaluationId = filter_var(request()->query('editar_evaluacion'), FILTER_VALIDATE_INT);
+            $workerId = filter_var(request()->query('trabajador'), FILTER_VALIDATE_INT);
+            $evaluation = Psicologia::query()->findOrFail($evaluationId ?: 0);
+            abort_unless($workerId && $evaluation->trabajador_id === $workerId, 404);
+
+            $this->openEvaluations($workerId);
+            $this->editEvaluacion($evaluation->id);
+            $this->returnToExpedienteWorkerId = $workerId;
+        }
     }
 
     public function updatingSearch(): void
@@ -66,13 +81,15 @@ class Inicio extends Component
             'inicio',
             'expedientes',
             'evaluacion-trabajador',
+            'reportes',
         ];
 
         abort_unless(in_array($section, $allowed, true), 404);
 
         match ($section) {
             'expedientes',
-            'evaluacion-trabajador' => $this->authorize(
+            'evaluacion-trabajador',
+            'reportes' => $this->authorize(
                 'viewAny',
                 Psicologia::class
             ),
@@ -231,6 +248,7 @@ class Inicio extends Component
             'comportamiento' => $data['comportamiento'],
             'fecha_eval' => $data['fecha_eval'],
         ]);
+        $returnWorkerId = $this->returnToExpedienteWorkerId;
 
         $this->resetFormulario();
 
@@ -238,6 +256,14 @@ class Inicio extends Component
             'success',
             'La evaluación psicológica quedó actualizada.'
         );
+
+        if ($returnWorkerId !== null) {
+            session()->flash('status', 'La evaluación psicológica quedó actualizada.');
+            redirect()->route('trabajadores.expediente', [
+                'trabajador' => $returnWorkerId,
+                'seccion' => 'evaluaciones-psicologicas',
+            ]);
+        }
     }
 
     public function deleteEvaluacion(int $evaluacionId): void

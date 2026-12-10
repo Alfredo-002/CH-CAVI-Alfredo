@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Livewire\Admin\Usuarios as AdminUsuarios;
+use App\Livewire\Trabajadores\HistorialLaboral as HistorialLaboralComponent;
 use App\Livewire\Trabajadores\Index;
 use App\Models\Departamento;
 use App\Models\EstadoCivil;
 use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
 use App\Models\Obra;
 use App\Models\Parentesco;
 use App\Models\Puesto;
@@ -56,7 +58,8 @@ class TrabajadorRegistrationTest extends TestCase
         $this->assertSame(1, $trabajador->contactosEmergencia->count());
         $this->assertSame(1, $trabajador->escolaridades->count());
         $this->assertSame(2, $trabajador->dependientesFamiliares->count());
-        $this->assertSame('Nóminas', $trabajador->historialLaboral->sole()->gerencia->nombre);
+        $this->assertSame('Nóminas', $trabajador->historialLaboral->sole()->gerenciaTrabajador->nombre);
+        $this->assertNull($trabajador->historialLaboral->sole()->gerencia_id);
         $this->assertNull($trabajador->historialLaboral->sole()->fecha_fin);
         $this->assertDatabaseCount('contratos', 0);
 
@@ -102,6 +105,58 @@ class TrabajadorRegistrationTest extends TestCase
 
         $worker = Trabajador::query()->sole();
         $this->assertSame(0, $worker->dependientesFamiliares()->count());
+    }
+
+    public function test_history_create_and_edit_use_organizational_gerencia_without_rewriting_legacy_gerencia(): void
+    {
+        $this->seed();
+        $admin = $this->centralAdmin();
+        $worker = Trabajador::factory()->create();
+        $gerenciaTrabajador = GerenciaTrabajador::query()->create([
+            'nombre' => 'Gerencia organizacional prueba',
+        ]);
+        $departamento = Departamento::query()->create(['nombre' => 'Departamento historial']);
+        $obra = Obra::query()->create(['nombre' => 'Obra historial']);
+        $puesto = Puesto::query()->create(['nombre' => 'Puesto historial']);
+
+        Livewire::actingAs($admin)->test(HistorialLaboralComponent::class, ['trabajador' => $worker])
+            ->set('form.gerencia_trabajador_id', $gerenciaTrabajador->id)
+            ->set('form.departamento_id', $departamento->id)
+            ->set('form.obra_id', $obra->id)
+            ->set('form.puesto_id', $puesto->id)
+            ->set('form.fecha_inicio', today()->toDateString())
+            ->set('form.salario_base', '18000')
+            ->set('form.salario_diario', '600')
+            ->set('form.registro_patronal', 'REG-ORG-002')
+            ->set('form.activo', true)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $newHistory = $worker->historialLaboral()->sole();
+        $this->assertSame($gerenciaTrabajador->id, $newHistory->gerencia_trabajador_id);
+        $this->assertNull($newHistory->gerencia_id);
+
+        $legacyGerencia = Gerencia::query()->create(['nombre' => 'Gerencia acceso histórica']);
+        $legacyHistory = $worker->historialLaboral()->create([
+            'departamento_id' => $departamento->id,
+            'obra_id' => $obra->id,
+            'puesto_id' => $puesto->id,
+            'gerencia_id' => $legacyGerencia->id,
+            'fecha_inicio' => today()->subYear()->toDateString(),
+            'salario_base' => '16000',
+            'salario_diario' => '500',
+            'registro_patronal' => 'REG-LEG-002',
+            'activo' => true,
+        ]);
+
+        Livewire::actingAs($admin)->test(HistorialLaboralComponent::class, ['trabajador' => $worker])
+            ->call('edit', $legacyHistory->id)
+            ->set('form.gerencia_trabajador_id', $gerenciaTrabajador->id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame($legacyGerencia->id, $legacyHistory->fresh()->gerencia_id);
+        $this->assertSame($gerenciaTrabajador->id, $legacyHistory->fresh()->gerencia_trabajador_id);
     }
 
     public function test_wizard_rejects_an_inactive_catalog_before_creating_a_worker(): void
@@ -180,7 +235,7 @@ class TrabajadorRegistrationTest extends TestCase
         $bloodTypeId = TipoSangre::query()->firstOrCreate(['nombre' => 'O+'])->id;
         $maritalStatusId = EstadoCivil::query()->firstOrCreate(['nombre' => 'Soltero'])->id;
         $parentescoId = Parentesco::query()->firstOrCreate(['nombre' => 'Madre'])->id;
-        $gerenciaId = Gerencia::query()->firstOrCreate(['nombre' => 'Nóminas'])->id;
+        $gerenciaTrabajadorId = GerenciaTrabajador::query()->firstOrCreate(['nombre' => 'Nóminas'])->id;
         $departmentId = Departamento::query()->firstOrCreate(['nombre' => 'Producción'])->id;
         $obraId = Obra::query()->firstOrCreate(['nombre' => 'Obra Norte'])->id;
         $puestoId = Puesto::query()->firstOrCreate(['nombre' => 'Operador'])->id;
@@ -246,7 +301,7 @@ class TrabajadorRegistrationTest extends TestCase
             ->set('historial.departamento_id', $departmentId)
             ->set('historial.obra_id', $obraId)
             ->set('historial.puesto_id', $puestoId)
-            ->set('historial.gerencia_id', $gerenciaId)
+            ->set('historial.gerencia_trabajador_id', $gerenciaTrabajadorId)
             ->set('historial.fecha_inicio', today()->subMonth()->toDateString())
             ->set('historial.salario_base', '18000.00')
             ->set('historial.salario_diario', '600.00')

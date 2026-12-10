@@ -13,6 +13,6 @@ class StoreDepartamentoRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['nombre' => ['required', 'string', 'max:50']];
+        return ['nombre' => ['required', 'string', 'max:255']];
     }
 }

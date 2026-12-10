@@ -60,14 +60,12 @@
 
                 <button
                     type="button"
-                    disabled
-                    class="flex w-full cursor-not-allowed items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-400"
+                    wire:click="openSection('reportes')"
+                    class="{{ $section === 'reportes'
+                        ? 'flex w-full items-center gap-3 rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                        : 'flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
                 >
                     Reportes
-
-                    <span class="ml-auto rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold uppercase tracking-wide">
-                        Próximamente
-                    </span>
                 </button>
             </nav>
 
@@ -126,6 +124,10 @@
                     >
                         {{ session('status') }}
                     </div>
+                @endif
+
+                @if ($section === 'reportes')
+                    <livewire:reportes.generador />
                 @endif
 
                 {{-- Inicio --}}
@@ -351,8 +353,36 @@
 
                             <form
                                 wire:submit="save"
-                                class="grid grid-cols-2 gap-5"
+                                class="grid grid-cols-1 gap-5 md:grid-cols-2"
                             >
+                                <div class="md:col-span-2">
+                                    <label class="text-sm font-semibold text-slate-700">
+                                        Trabajador asociado
+                                    </label>
+
+                                    <select
+                                        wire:model.live="form.trabajador_id"
+                                        class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm"
+                                    >
+                                        <option value="">Sin trabajador</option>
+
+                                        @foreach ($availableWorkers as $worker)
+                                            <option value="{{ $worker->id }}">
+                                                {{ $worker->nt }}
+                                                ·
+                                                {{ $worker->nombre }}
+                                                {{ $worker->apellido_paterno }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+
+                                    @error('form.trabajador_id')
+                                        <p class="mt-1 text-xs text-red-700">
+                                            {{ $message }}
+                                        </p>
+                                    @enderror
+                                </div>
+
                                 <div>
                                     <label class="text-sm font-semibold text-slate-700">
                                         Nombre completo
@@ -404,34 +434,6 @@
                                     >
 
                                     @error('form.email')
-                                        <p class="mt-1 text-xs text-red-700">
-                                            {{ $message }}
-                                        </p>
-                                    @enderror
-                                </div>
-
-                                <div>
-                                    <label class="text-sm font-semibold text-slate-700">
-                                        Trabajador asociado
-                                    </label>
-
-                                    <select
-                                        wire:model="form.trabajador_id"
-                                        class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm"
-                                    >
-                                        <option value="">Sin trabajador</option>
-
-                                        @foreach ($availableWorkers as $worker)
-                                            <option value="{{ $worker->id }}">
-                                                {{ $worker->nt }}
-                                                ·
-                                                {{ $worker->nombre }}
-                                                {{ $worker->apellido_paterno }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-
-                                    @error('form.trabajador_id')
                                         <p class="mt-1 text-xs text-red-700">
                                             {{ $message }}
                                         </p>
@@ -527,7 +529,7 @@
                                     >
                                 </div>
 
-                                <div class="col-span-2 flex justify-end gap-3">
+                                <div class="md:col-span-2 flex justify-end gap-3">
                                     <button
                                         type="button"
                                         wire:click="cancelForm"

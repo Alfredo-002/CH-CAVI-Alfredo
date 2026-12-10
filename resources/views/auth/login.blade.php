@@ -63,27 +63,27 @@
             <form method="POST" action="{{ route('login.store') }}" class="space-y-4">
                 @csrf
                 <div>
-                    <label for="email" class="block text-sm font-medium text-slate-700">Correo electrónico</label>
+                    <label for="usuario" class="block text-sm font-medium text-slate-700">Usuario</label>
                     <div class="relative mt-2">
                         <svg class="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                             <circle cx="12" cy="8" r="3.25"/>
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5.5 19a6.5 6.5 0 0 1 13 0"/>
                         </svg>
                         <input
-                            id="email"
-                            name="email"
-                            type="email"
-                            value="{{ old('email') }}"
+                            id="usuario"
+                            name="usuario"
+                            type="text"
+                            value="{{ old('usuario') }}"
                             required
                             autofocus
                             autocomplete="username"
-                            placeholder="Ingresa tu correo electrónico"
-                            @if ($errors->has('email')) aria-invalid="true" aria-describedby="email-error" @endif
+                            placeholder="Ingresa tu usuario"
+                            @if ($errors->has('usuario')) aria-invalid="true" aria-describedby="usuario-error" @endif
                             class="min-h-[52px] w-full rounded-lg border border-slate-300/90 bg-white/70 py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus-visible:border-[#A50912] focus-visible:ring-2 focus-visible:ring-[#A50912]/15"
                         >
                     </div>
-                    @error('email')
-                        <p id="email-error" role="alert" class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                    @error('usuario')
+                        <p id="usuario-error" role="alert" class="mt-2 text-sm text-red-700">{{ $message }}</p>
                     @enderror
                 </div>
 

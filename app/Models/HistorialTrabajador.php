@@ -20,6 +20,7 @@ class HistorialTrabajador extends Model
         'obra_id',
         'puesto_id',
         'gerencia_id',
+        'gerencia_trabajador_id',
         'fecha_inicio',
         'fecha_fin',
         'salario_base',
@@ -63,6 +64,11 @@ class HistorialTrabajador extends Model
     public function gerencia(): BelongsTo
     {
         return $this->belongsTo(Gerencia::class);
+    }
+
+    public function gerenciaTrabajador(): BelongsTo
+    {
+        return $this->belongsTo(GerenciaTrabajador::class, 'gerencia_trabajador_id');
     }
 
     public function estaVigente(): bool

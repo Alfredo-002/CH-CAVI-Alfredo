@@ -1,0 +1,43 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+class GerenciaSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        $gerencias = [
+            'Dirección de Fabricación y Mantenimientos en Solda...',
+            'Gerencia de Seguridad e Higiene',
+            'Dirección de Renta de Maquinaria & Transporte Grup...',
+            'Gerencia de Capital Humano y Salud Ocupacional',
+            'Gerencia de Contabilidad e Impuestos',
+            'Dirección General',
+            'Gerencia de Afiliación y Nóminas',
+            'Gerencia de Compras',
+            'Gerencia de Finanzas',
+            'Dirección de Mantenimiento Predictivo, Preventivo',
+            'Gerencia de Proyectos de Construcción',
+            'Gerencia de Costos y Presupuestos',
+            'Gerencia de Concretos CAVI',
+            'Gerencia de Contabilidad y Cumplimiento Lboral-Fis...',
+            'Gerencia de Tecnologias de la Información',
+        ];
+
+        $data = array_map(function ($nombre) {
+            return [
+                'nombre_gerencia' => $nombre,
+                'created_at'      => now(),
+                'updated_at'      => now(),
+            ];
+        }, $gerencias);
+
+        DB::table('gerencia')->insert($data);
+    }
+}

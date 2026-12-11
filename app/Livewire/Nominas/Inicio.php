@@ -10,6 +10,7 @@ use App\Support\IncapacidadStatistics;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -26,9 +27,15 @@ class Inicio extends Component
     public int $perPage = 10;
     public ?int $editingIncapacityId = null;
     public bool $showIncapacityForm = false;
+    public bool $showTerminationForm = false;
 
     #[Locked]
     public ?int $returnToExpedienteWorkerId = null;
+
+    public array $terminationForm = [
+        'historial_id' => '',
+        'fecha_baja' => '',
+    ];
 
     public array $incapacityForm = [
         'trabajador_id' => '',
@@ -78,7 +85,88 @@ class Inicio extends Component
         $this->section = $section;
         $this->showIncapacityForm = false;
         $this->editingIncapacityId = null;
+        $this->showTerminationForm = false;
+        $this->terminationForm = [
+            'historial_id' => '',
+            'fecha_baja' => '',
+        ];
         $this->resetListPages();
+    }
+
+    public function openTerminationForm(): void
+    {
+        $this->authorize('registerSeparation', HistorialTrabajador::class);
+        $this->authorize('viewAny', Trabajador::class);
+        abort_unless($this->section === 'bajas', 409);
+
+        $this->showTerminationForm = true;
+        $this->terminationForm = [
+            'historial_id' => '',
+            'fecha_baja' => '',
+        ];
+        $this->resetValidation();
+    }
+
+    public function updatedTerminationForm(mixed $value, ?string $key = null): void
+    {
+        if ($key === 'historial_id') {
+            $this->terminationForm['fecha_baja'] = '';
+            $this->resetValidation('terminationForm.fecha_baja');
+        }
+    }
+
+    public function cancelTerminationForm(): void
+    {
+        $this->showTerminationForm = false;
+        $this->terminationForm = [
+            'historial_id' => '',
+            'fecha_baja' => '',
+        ];
+        $this->resetValidation();
+    }
+
+    public function registerTermination(): void
+    {
+        $this->authorize('registerSeparation', HistorialTrabajador::class);
+        $this->authorize('viewAny', Trabajador::class);
+        abort_unless($this->section === 'bajas' && $this->showTerminationForm, 409);
+
+        $historyId = filter_var(
+            $this->terminationForm['historial_id'] ?? null,
+            FILTER_VALIDATE_INT,
+        );
+        abort_unless($historyId !== false && $historyId !== null, 404);
+
+        DB::transaction(function () use ($historyId): void {
+            $history = $this->terminationCandidatesQuery()
+                ->whereKey($historyId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->authorize('registerSeparation', $history);
+
+            $validated = $this->validate([
+                'terminationForm.historial_id' => [
+                    'required',
+                    'integer',
+                    Rule::in([$history->id]),
+                ],
+                'terminationForm.fecha_baja' => [
+                    'required',
+                    'date',
+                    'after_or_equal:'.$history->fecha_inicio->toDateString(),
+                ],
+            ])['terminationForm'];
+
+            $history->update([
+                'fecha_fin' => $validated['fecha_baja'],
+                'activo' => false,
+            ]);
+        });
+
+        $this->cancelTerminationForm();
+        $this->resetListPages();
+        session()->flash('status', 'Baja laboral registrada correctamente.');
     }
 
     public function createIncapacity(): void
@@ -178,6 +266,7 @@ class Inicio extends Component
         $canViewWorkers = $user->can('viewAny', Trabajador::class);
         $canViewHistory = $user->can('viewAny', HistorialTrabajador::class);
         $canViewIncapacities = $user->can('viewAny', Incapacidad::class);
+        $canRegisterTermination = $user->can('registerSeparation', HistorialTrabajador::class);
         $canCreateIncapacity = $user->can('create', Incapacidad::class) && $canViewWorkers;
         $perPage = in_array($this->perPage, [10, 25, 50, 100], true)
             ? $this->perPage
@@ -191,11 +280,25 @@ class Inicio extends Component
             : null;
 
         $terminatedWorkers = $this->section === 'bajas'
-            ? $this->searchHistory($this->terminatedHistoryQuery($canViewHistory))
+            ? $this->searchHistory($this->terminatedHistoryQuery(false))
                 ->orderByDesc('fecha_fin')
                 ->orderByDesc('fecha_inicio')
                 ->orderByDesc('id')
                 ->paginate($perPage, ['*'], 'terminatedPage')
+            : null;
+
+        $terminationCandidates = $this->showTerminationForm && $canRegisterTermination
+            ? $this->terminationCandidatesQuery()
+                ->orderByDesc('fecha_inicio')
+                ->orderByDesc('id')
+                ->get()
+            : collect();
+        $selectedTerminationHistory = $this->showTerminationForm
+            && is_scalar($this->terminationForm['historial_id'] ?? null)
+            && filled($this->terminationForm['historial_id'])
+            ? $this->terminationCandidatesQuery()
+                ->whereKey($this->terminationForm['historial_id'])
+                ->first()
             : null;
 
         $incapacities = $this->section === 'incapacidades' && $canViewIncapacities && $canViewWorkers
@@ -239,6 +342,8 @@ class Inicio extends Component
                 : collect(),
             'workers' => $workers,
             'terminatedWorkers' => $terminatedWorkers,
+            'terminationCandidates' => $terminationCandidates,
+            'selectedTerminationHistory' => $selectedTerminationHistory,
             'incapacities' => $incapacities,
             'incapacityHistory' => $incapacityHistory,
             'incapacityWorkers' => $this->showIncapacityForm && $canViewWorkers
@@ -252,6 +357,7 @@ class Inicio extends Component
             'canViewHistory' => $canViewHistory,
             'canViewIncapacities' => $canViewIncapacities,
             'canCreateIncapacity' => $canCreateIncapacity,
+            'canRegisterTermination' => $canRegisterTermination,
         ])->layout('layouts.app', [
             'title' => 'Nóminas | Capital Humano',
         ]);
@@ -261,6 +367,12 @@ class Inicio extends Component
     {
         return $this->latestEffectiveHistoryQuery($includeSalary)
             ->vigente();
+    }
+
+    private function terminationCandidatesQuery(): Builder
+    {
+        return $this->activeHistoryQuery(false)
+            ->whereHas('trabajador');
     }
 
     private function terminatedHistoryQuery(bool $includeSalary): Builder
@@ -277,6 +389,9 @@ class Inicio extends Component
         $columns = [
             'historial_trabajadores.id',
             'historial_trabajadores.trabajador_id',
+            'historial_trabajadores.gerencia_id',
+            'historial_trabajadores.gerencia_trabajador_id',
+            'historial_trabajadores.departamento_id',
             'historial_trabajadores.obra_id',
             'historial_trabajadores.puesto_id',
             'historial_trabajadores.fecha_inicio',
@@ -292,7 +407,14 @@ class Inicio extends Component
 
         return HistorialTrabajador::query()
             ->select($columns)
-            ->with(['trabajador', 'obra', 'puesto'])
+            ->with([
+                'trabajador',
+                'gerenciaTrabajador',
+                'gerencia',
+                'departamento',
+                'obra',
+                'puesto',
+            ])
             ->whereDate('historial_trabajadores.fecha_inicio', '<=', $today)
             ->whereNotExists(function (QueryBuilder $newer) use ($today): void {
                 $newer->selectRaw('1')

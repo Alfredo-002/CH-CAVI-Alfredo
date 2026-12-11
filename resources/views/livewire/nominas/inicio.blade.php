@@ -305,18 +305,149 @@
                 @endif
 
                 @if ($section === 'bajas' && $terminatedWorkers)
-                    <div class="flex items-end justify-between">
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div>
                             <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">Trabajadores</p>
-                            <h1 class="mt-1 text-3xl font-black text-slate-950">Expedientes de bajas</h1>
+                            <h1 class="mt-1 text-3xl font-black text-slate-950">Bajas laborales</h1>
                         </div>
-                        <label class="flex items-center gap-3 text-sm font-medium text-slate-600">
-                            Mostrar
-                            <select wire:model.live="perPage" class="rounded-lg border-slate-200 bg-white px-3 py-2 text-sm">
-                                <option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option>
-                            </select>
-                        </label>
+                        <div class="flex flex-wrap items-center gap-4">
+                            @if ($canRegisterTermination)
+                                <button
+                                    type="button"
+                                    wire:click="openTerminationForm"
+                                    class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-red-950"
+                                >
+                                    Registrar baja
+                                </button>
+                            @endif
+                            <label class="flex items-center gap-3 text-sm font-medium text-slate-600">
+                                Mostrar
+                                <select wire:model.live="perPage" class="rounded-lg border-slate-200 bg-white px-3 py-2 text-sm">
+                                    <option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option>
+                                </select>
+                            </label>
+                        </div>
                     </div>
+
+                    @if ($showTerminationForm && $canRegisterTermination)
+                        <section class="rounded-2xl border border-red-100 bg-white p-5 shadow-sm sm:p-6">
+                            <div class="flex items-start justify-between gap-4">
+                                <div>
+                                    <h2 class="text-lg font-black text-slate-950">Registrar baja laboral</h2>
+                                    <p class="mt-1 text-sm text-slate-500">Selecciona el movimiento vigente. El expediente y los movimientos anteriores se conservarán.</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    wire:click="cancelTerminationForm"
+                                    class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                                >
+                                    Cerrar
+                                </button>
+                            </div>
+
+                            <form wire:submit="registerTermination" class="mt-5 space-y-5">
+                                <div>
+                                    <label for="termination-history" class="block text-sm font-semibold text-slate-700">
+                                        Trabajador laboralmente activo *
+                                    </label>
+                                    <select
+                                        id="termination-history"
+                                        wire:model.live="terminationForm.historial_id"
+                                        required
+                                        class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm"
+                                    >
+                                        <option value="">Selecciona un movimiento...</option>
+                                        @foreach ($terminationCandidates as $candidate)
+                                            <option value="{{ $candidate->id }}">
+                                                {{ $candidate->trabajador?->nt }}
+                                                ·
+                                                {{ trim(implode(' ', array_filter([
+                                                    $candidate->trabajador?->nombre,
+                                                    $candidate->trabajador?->apellido_paterno,
+                                                    $candidate->trabajador?->apellido_materno,
+                                                ]))) }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('terminationForm.historial_id')
+                                        <p class="mt-1 text-xs text-red-700">{{ $message }}</p>
+                                    @enderror
+                                    @if ($terminationCandidates->isEmpty())
+                                        <p class="mt-2 text-sm text-slate-500">No hay movimientos laborales activos disponibles para dar de baja.</p>
+                                    @endif
+                                </div>
+
+                                @if ($selectedTerminationHistory)
+                                    <dl class="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                                        <div>
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">NT</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $selectedTerminationHistory->trabajador?->nt ?? '—' }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Nombre completo</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $selectedTerminationHistory->trabajador?->nombre }} {{ $selectedTerminationHistory->trabajador?->apellido_paterno }} {{ $selectedTerminationHistory->trabajador?->apellido_materno }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Gerencia organizacional</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $selectedTerminationHistory->gerenciaTrabajador?->nombre ?? $selectedTerminationHistory->gerencia?->nombre ?? '—' }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Departamento</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $selectedTerminationHistory->departamento?->nombre ?? '—' }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Puesto</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $selectedTerminationHistory->puesto?->nombre ?? '—' }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Obra</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $selectedTerminationHistory->obra?->nombre ?? '—' }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Fecha de ingreso</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $selectedTerminationHistory->fecha_inicio?->format('d/m/Y') ?? '—' }}</dd>
+                                        </div>
+                                    </dl>
+                                @endif
+
+                                <div class="max-w-sm">
+                                    <label for="termination-date" class="block text-sm font-semibold text-slate-700">
+                                        Fecha de baja *
+                                    </label>
+                                    <input
+                                        id="termination-date"
+                                        type="date"
+                                        wire:model="terminationForm.fecha_baja"
+                                        min="{{ $selectedTerminationHistory?->fecha_inicio?->format('Y-m-d') }}"
+                                        @disabled(! $selectedTerminationHistory)
+                                        required
+                                        class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100"
+                                    >
+                                    @error('terminationForm.fecha_baja')
+                                        <p class="mt-1 text-xs text-red-700">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                <div class="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                                    <button
+                                        type="button"
+                                        wire:click="cancelTerminationForm"
+                                        class="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        @disabled(! $selectedTerminationHistory)
+                                        class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-red-950 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        Confirmar baja
+                                    </button>
+                                </div>
+                            </form>
+                        </section>
+                    @endif
+
                     <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
                         <div class="border-b border-slate-100 p-5">
                             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Buscar nombre, NT, NSS, CURP, obra o puesto" class="w-full max-w-xl rounded-xl border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
@@ -325,9 +456,7 @@
                             <table class="w-full text-left text-sm">
                                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                                     <tr>
-                                        <th class="px-5 py-4">#</th><th class="px-5 py-4">Nombre</th><th class="px-5 py-4">NT</th><th class="px-5 py-4">NSS</th><th class="px-5 py-4">Última obra</th><th class="px-5 py-4">Último puesto</th><th class="px-5 py-4">Fecha de baja</th>
-                                        @if ($canViewHistory)<th class="px-5 py-4">Salario diario final</th>@endif
-                                        <th class="px-5 py-4">Acciones</th>
+                                        <th class="px-5 py-4">#</th><th class="px-5 py-4">Nombre</th><th class="px-5 py-4">NT</th><th class="px-5 py-4">Gerencia organizacional</th><th class="px-5 py-4">Puesto</th><th class="px-5 py-4">Fecha de baja</th><th class="px-5 py-4">Estado</th><th class="px-5 py-4">Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -336,21 +465,29 @@
                                             <td class="px-5 py-4 text-slate-500">{{ $terminatedWorkers->firstItem() + $loop->index }}</td>
                                             <td class="px-5 py-4 font-semibold text-slate-900">{{ $history->trabajador?->nombre }} {{ $history->trabajador?->apellido_paterno }} {{ $history->trabajador?->apellido_materno }}</td>
                                             <td class="px-5 py-4">{{ $history->trabajador?->nt }}</td>
-                                            <td class="px-5 py-4">{{ $history->trabajador?->nss ?? '—' }}</td>
-                                            <td class="px-5 py-4">{{ $history->obra?->nombre ?? '—' }}</td>
+                                            <td class="px-5 py-4">{{ $history->gerenciaTrabajador?->nombre ?? $history->gerencia?->nombre ?? '—' }}</td>
                                             <td class="px-5 py-4">{{ $history->puesto?->nombre ?? '—' }}</td>
                                             <td class="px-5 py-4">{{ $history->fecha_fin?->format('d/m/Y') ?? '—' }}</td>
-                                            @if ($canViewHistory)<td class="px-5 py-4">{{ $history->salario_diario }}</td>@endif
+                                            <td class="px-5 py-4">
+                                                @php
+                                                    $terminationStatus = $history->activo
+                                                        ? 'Vencido'
+                                                        : ($history->fecha_fin ? 'Baja' : 'Inactivo');
+                                                @endphp
+                                                <span class="inline-flex rounded-full px-3 py-1 text-xs font-bold {{ $terminationStatus === 'Baja' ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-700' }}">
+                                                    {{ $terminationStatus }}
+                                                </span>
+                                            </td>
                                             <td class="px-5 py-4">
                                                 @if ($history->trabajador && auth()->user()->can('view', $history->trabajador))
-                                                    <a href="{{ route('trabajadores.expediente', $history->trabajador) }}" class="inline-flex rounded-lg bg-red-900 px-3 py-2 text-xs font-bold text-white hover:bg-red-950">Abrir expediente</a>
+                                                    <a href="{{ route('trabajadores.expediente', $history->trabajador) }}" class="inline-flex rounded-lg bg-red-900 px-3 py-2 text-xs font-bold text-white hover:bg-red-950">Ver expediente</a>
                                                 @else
                                                     <span class="text-xs text-slate-400">Sin acceso</span>
                                                 @endif
                                             </td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="{{ $canViewHistory ? 9 : 8 }}" class="px-5 py-12 text-center text-sm text-slate-500">No hay bajas para mostrar.</td></tr>
+                                        <tr><td colspan="8" class="px-5 py-12 text-center text-sm text-slate-500">No hay bajas para mostrar.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>

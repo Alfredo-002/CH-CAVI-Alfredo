@@ -107,6 +107,155 @@ class TrabajadorRegistrationTest extends TestCase
         $this->assertSame(0, $worker->dependientesFamiliares()->count());
     }
 
+    public function test_wizard_step_one_requires_all_identification_fields_before_advancing(): void
+    {
+        $this->seed();
+        $admin = $this->centralAdmin();
+
+        Livewire::actingAs($admin)->test(Index::class)
+            ->call('startNewWorker')
+            ->call('nextStep')
+            ->assertHasErrors([
+                'form.nt',
+                'form.nombre',
+                'form.apellido_paterno',
+                'form.apellido_materno',
+                'form.sexo',
+                'form.fecha_nacimiento',
+                'form.curp',
+                'form.nss',
+                'form.rfc',
+                'form.lugar_nacimiento',
+                'form.tipo_sangre_id',
+            ])
+            ->assertSet('step', 1);
+    }
+
+    public function test_marital_status_controls_spouse_fields_and_clears_only_incompatible_values(): void
+    {
+        $this->seed();
+        $admin = $this->centralAdmin();
+        $marriedId = EstadoCivil::query()->where('nombre', 'Casado')->firstOrFail()->id;
+        $unionId = EstadoCivil::query()->where('nombre', 'Unión libre')->firstOrFail()->id;
+        $singleId = EstadoCivil::query()->where('nombre', 'Soltero')->firstOrFail()->id;
+        $divorcedId = EstadoCivil::query()->where('nombre', 'Divorciado')->firstOrFail()->id;
+        $widowedId = EstadoCivil::query()->where('nombre', 'Viudo')->firstOrFail()->id;
+
+        $component = $this->wizardAtStepTwo($admin, '61')
+            ->set('form.estado_civil_id', $marriedId);
+        $this->assertInputDisabled($component->html(), 'nombre_conyuge', false);
+        $this->assertInputDisabled($component->html(), 'telefono', false);
+
+        $component
+            ->set('form.celular', '6140000001')
+            ->set('form.correo', 'preservar@example.test')
+            ->set('form.nombre_conyuge', 'Nombre temporal')
+            ->set('form.telefono', '6141111111')
+            ->set('form.estado_civil_id', $unionId);
+        $this->assertInputDisabled($component->html(), 'nombre_conyuge', false);
+        $this->assertInputDisabled($component->html(), 'telefono', false);
+
+        foreach ([$singleId, $divorcedId, $widowedId] as $statusId) {
+            $component->set('form.estado_civil_id', $statusId)
+                ->assertSet('form.nombre_conyuge', '')
+                ->assertSet('form.telefono', '')
+                ->assertSet('form.celular', '6140000001')
+                ->assertSet('form.correo', 'preservar@example.test');
+
+            $this->assertInputDisabled($component->html(), 'nombre_conyuge', true);
+            $this->assertInputDisabled($component->html(), 'telefono', true);
+        }
+
+        $component->call('nextStep')
+            ->assertHasNoErrors()
+            ->call('previousStep')
+            ->assertSet('step', 2)
+            ->assertSet('form.celular', '6140000001')
+            ->assertSet('form.correo', 'preservar@example.test');
+    }
+
+    public function test_driving_license_controls_and_clears_license_type(): void
+    {
+        $this->seed();
+        $admin = $this->centralAdmin();
+        $component = $this->wizardAtStepTwo($admin, '62');
+
+        $this->assertInputDisabled($component->html(), 'tipo_licencia', true);
+
+        $component->set('form.licencia_conducir', true)
+            ->set('form.tipo_licencia', 'B');
+        $this->assertInputDisabled($component->html(), 'tipo_licencia', false);
+
+        $component->set('form.licencia_conducir', false)
+            ->assertSet('form.tipo_licencia', '');
+        $this->assertInputDisabled($component->html(), 'tipo_licencia', true);
+    }
+
+    public function test_step_five_study_fields_follow_current_study_selection(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $admin = $this->centralAdmin();
+        $component = $this->validWizard($admin, 0, '63');
+
+        $component->call('previousStep')
+            ->call('previousStep')
+            ->call('previousStep')
+            ->assertSet('step', 5)
+            ->assertSet('escolaridad.escolaridad', 'Licenciatura')
+            ->set('escolaridad.estudia', 'si');
+        $this->assertInputDisabled($component->html(), 'estudia_algo', false);
+        $this->assertInputDisabled($component->html(), 'becas_escolares', false);
+
+        $component->set('escolaridad.estudia_algo', 'Estudios actuales')
+            ->set('escolaridad.becas_escolares', 'Beca actual')
+            ->set('escolaridad.estudia', 'no')
+            ->assertSet('escolaridad.estudia_algo', '')
+            ->assertSet('escolaridad.becas_escolares', '');
+        $this->assertInputDisabled($component->html(), 'estudia_algo', true);
+        $this->assertInputDisabled($component->html(), 'becas_escolares', true);
+
+        $component->call('nextStep')
+            ->assertHasNoErrors()
+            ->assertSet('step', 6)
+            ->assertSet('escolaridad.escolaridad', 'Licenciatura')
+            ->call('previousStep')
+            ->set('escolaridad.estudia', 'si');
+        $this->assertInputDisabled($component->html(), 'estudia_algo', false);
+        $this->assertInputDisabled($component->html(), 'becas_escolares', false);
+        $component->call('nextStep')->assertHasNoErrors()->assertSet('step', 6);
+    }
+
+    public function test_final_registration_discards_values_from_disabled_fields(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $admin = $this->centralAdmin();
+        $component = $this->validWizard($admin, 0, '64')
+            ->set('form.nombre_conyuge', 'No guardar')
+            ->set('form.telefono', '6149999999')
+            ->set('form.licencia_conducir', false)
+            ->set('form.tipo_licencia', 'Tipo incompatible')
+            ->set('escolaridad.estudia_algo', 'No guardar')
+            ->set('escolaridad.becas_escolares', 'No guardar');
+
+        $component->call('registerWorker')->assertHasNoErrors();
+
+        $worker = Trabajador::query()->sole();
+        $personalInfo = $worker->informacionPersonal()->sole();
+        $education = $worker->escolaridades()->sole();
+
+        $this->assertSame('6141234567', $personalInfo->celular);
+        $this->assertSame('ana@example.test', $personalInfo->correo);
+        $this->assertNull($personalInfo->nombre_conyuge);
+        $this->assertNull($personalInfo->telefono);
+        $this->assertFalse($personalInfo->licencia_conducir);
+        $this->assertNull($personalInfo->tipo_licencia);
+        $this->assertSame('no', $education->estudia);
+        $this->assertNull($education->estudia_algo);
+        $this->assertNull($education->becas_escolares);
+    }
+
     public function test_history_create_and_edit_use_organizational_gerencia_without_rewriting_legacy_gerencia(): void
     {
         $this->seed();
@@ -316,6 +465,36 @@ class TrabajadorRegistrationTest extends TestCase
             ));
 
         return $component;
+    }
+
+    private function wizardAtStepTwo(User $admin, string $suffix)
+    {
+        $bloodTypeId = TipoSangre::query()->firstOrCreate(['nombre' => 'O+'])->id;
+
+        return Livewire::actingAs($admin)->test(Index::class)
+            ->call('startNewWorker')
+            ->set('form.nt', 'NT-WIZ-'.$suffix)
+            ->set('form.nombre', 'Ana')
+            ->set('form.apellido_paterno', 'Lopez')
+            ->set('form.apellido_materno', 'Garcia')
+            ->set('form.sexo', 'mujer')
+            ->set('form.nss', '12345678901')
+            ->set('form.curp', 'ABCD900101HCHRRR'.$suffix)
+            ->set('form.rfc', 'ABCD900101ABC')
+            ->set('form.fecha_nacimiento', '1990-01-01')
+            ->set('form.lugar_nacimiento', 'Chihuahua, Chih.')
+            ->set('form.tipo_sangre_id', $bloodTypeId)
+            ->call('nextStep')
+            ->assertHasNoErrors();
+    }
+
+    private function assertInputDisabled(string $html, string $id, bool $expected): void
+    {
+        $pattern = '/<input\b(?=[^>]*\bid="'.preg_quote($id, '/').'")[^>]*>/s';
+        $this->assertSame(1, preg_match($pattern, $html, $matches), "Input {$id} was not rendered.");
+        $disabled = preg_match('/(?:^|\s)disabled(?:\s|=|>)/', $matches[0]) === 1;
+
+        $this->assertSame($expected, $disabled, "Input {$id} has an unexpected disabled state.");
     }
 
     private function centralAdmin(): User

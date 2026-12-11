@@ -11,6 +11,7 @@ use App\Models\TipoUsuarioCh;
 use App\Models\Trabajador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -59,24 +60,75 @@ class AdminUsuariosTest extends TestCase
             ->assertSee($admin->name);
     }
 
-    public function test_admin_expedientes_show_workers_without_operational_registration_action(): void
+    public function test_admin_expedientes_section_is_removed(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+
+        Livewire::actingAs($admin)->test(Usuarios::class)
+            ->assertDontSee('Expedientes')
+            ->call('openSection', 'expedientes')
+            ->assertStatus(404);
+    }
+
+    public function test_user_information_modal_shows_selected_account_and_effective_permissions_without_mutating_data(): void
     {
         $this->seed();
         $admin = $this->createCentralAdmin();
         $worker = Trabajador::factory()->create([
-            'nombre' => 'Empleado Global',
+            'nombre' => 'Trabajador asociado',
+            'apellido_paterno' => 'Prueba',
+            'apellido_materno' => 'Usuario',
+            'nt' => 'NT-INFO-01',
         ]);
+        $target = $this->createUser(User::TIPO_CONSULTA, 'Sistemas', 'consulta-info');
+        $target->update(['trabajador_id' => $worker->id]);
+        $target->forceFill([
+            'two_factor_secret' => 'modal-2fa-secret',
+            'two_factor_recovery_codes' => 'modal-recovery-codes',
+        ])->save();
+        $target->permissions()->create([
+            'module' => 'equipos_electronicos',
+            'action' => 'view',
+            'allowed' => true,
+        ]);
+        $accountSnapshot = $target->fresh()->getAttributes();
+        $permissionsSnapshot = $target->permissions()->get()->toArray();
 
         Livewire::actingAs($admin)->test(Usuarios::class)
-            ->call('openSection', 'expedientes')
-            ->assertSee('Empleado Global')
-            ->assertDontSee('Nuevo trabajador');
+            ->call('viewInformation', $target->id)
+            ->assertSet('viewingId', $target->id)
+            ->assertSee($target->name)
+            ->assertSee($target->usuario)
+            ->assertSee($target->email)
+            ->assertSee('Sistemas')
+            ->assertSee(User::TIPO_CONSULTA)
+            ->assertSee('Trabajador asociado Prueba Usuario')
+            ->assertSee('NT-INFO-01')
+            ->assertSee('Equipos electrónicos')
+            ->assertSee('Consultar')
+            ->assertSee($target->created_at->format('d/m/Y H:i'))
+            ->assertDontSee($target->password, false)
+            ->assertDontSee('modal-2fa-secret', false)
+            ->assertDontSee('modal-recovery-codes', false)
+            ->assertDontSee('Guardar cambios')
+            ->call('closeInformation')
+            ->assertSet('viewingId', null);
 
-        $this->assertDatabaseCount('trabajadors', 1);
-        $this->assertDatabaseHas('trabajadors', [
-            'id' => $worker->id,
-            'nombre' => 'Empleado Global',
-        ]);
+        $this->assertSame($accountSnapshot, $target->fresh()->getAttributes());
+        $this->assertSame($permissionsSnapshot, $target->permissions()->get()->toArray());
+    }
+
+    public function test_user_policy_restricts_account_actions_to_central_admin_access(): void
+    {
+        $this->seed();
+        $admin = $this->createCentralAdmin();
+        $consulta = $this->createUser(User::TIPO_CONSULTA, 'Sistemas', 'consulta-policy');
+
+        $this->assertTrue(Gate::forUser($admin)->allows('view', $consulta));
+        $this->assertTrue(Gate::forUser($admin)->allows('update', $consulta));
+        $this->assertFalse(Gate::forUser($consulta)->allows('view', $consulta));
+        $this->assertFalse(Gate::forUser($consulta)->allows('update', $consulta));
     }
 
     public function test_central_admin_can_create_users_with_required_catalog_fields_and_hashed_password(): void

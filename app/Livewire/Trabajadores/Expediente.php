@@ -2,6 +2,9 @@
 
 namespace App\Livewire\Trabajadores;
 
+use App\Http\Requests\StoreContactoEmergenciaRequest;
+use App\Http\Requests\StoreDependienteFamiliarRequest;
+use App\Http\Requests\StoreEscolaridadRequest;
 use App\Models\Clinico;
 use App\Models\ContactoEmergencia;
 use App\Models\Contrato;
@@ -65,6 +68,8 @@ class Expediente extends Component
     public ?int $selectedPsychologicalEvaluationId = null;
 
     public bool $editingInformation = false;
+
+    public ?string $editingInformationSection = null;
 
     public ?string $editingRelatedSection = null;
 
@@ -228,6 +233,7 @@ class Expediente extends Component
     {
         abort_unless(in_array($this->section, [
             'contactos-emergencia',
+            'escolaridad',
             'dependientes-familiares',
         ], true), 404);
 
@@ -237,57 +243,69 @@ class Expediente extends Component
 
         $this->editingRelatedSection = $this->section;
         $this->editingRelatedRecordId = $record->id;
-        $this->relatedForm = $record->only($this->section === 'contactos-emergencia'
-            ? ['parentesco_id', 'emergencia_c', 'telefono_emergencia']
-            : [
-                'parentesco_id',
-                'nombre',
-                'apellido_paterno',
-                'apellido_materno',
-                'sexo',
-                'curp',
-                'es_beneficiario',
-            ]);
+        $this->relatedForm = $record->only($this->relatedFields($this->section));
+        $this->resetValidation();
+    }
+
+    public function createRelatedRecord(): void
+    {
+        abort_unless(in_array($this->section, [
+            'contactos-emergencia',
+            'escolaridad',
+            'dependientes-familiares',
+        ], true), 404);
+
+        $this->authorize('create', $this->sectionDefinitions()[$this->section]['model']);
+
+        $this->editingRelatedSection = $this->section;
+        $this->editingRelatedRecordId = null;
+        $this->relatedForm = array_fill_keys($this->relatedFields($this->section), '');
+
+        if ($this->section === 'dependientes-familiares') {
+            $this->relatedForm['es_beneficiario'] = false;
+        }
+
         $this->resetValidation();
     }
 
     public function saveRelatedRecord(): void
     {
         abort_unless(
-            $this->editingRelatedRecordId !== null
-            && $this->section === $this->editingRelatedSection
-            && in_array($this->section, ['contactos-emergencia', 'dependientes-familiares'], true),
+            $this->section === $this->editingRelatedSection
+            && in_array($this->section, [
+                'contactos-emergencia',
+                'escolaridad',
+                'dependientes-familiares',
+            ], true),
             404,
         );
 
-        $record = $this->trabajador->{$this->sectionDefinitions()[$this->section]['relation']}()
-            ->findOrFail($this->editingRelatedRecordId);
-        $this->authorize('update', $record);
+        $definition = $this->sectionDefinitions()[$this->section];
+        $relation = $this->trabajador->{$definition['relation']}();
+        $record = $this->editingRelatedRecordId === null
+            ? null
+            : $relation->findOrFail($this->editingRelatedRecordId);
 
-        $rules = $this->section === 'contactos-emergencia'
-            ? [
-                'relatedForm.parentesco_id' => ['required', 'integer', 'exists:parentescos,id'],
-                'relatedForm.emergencia_c' => ['required', 'string', 'max:50'],
-                'relatedForm.telefono_emergencia' => ['required', 'string', 'max:50'],
-            ]
-            : [
-                'relatedForm.parentesco_id' => ['required', 'integer', 'exists:parentescos,id'],
-                'relatedForm.nombre' => ['required', 'string', 'max:100'],
-                'relatedForm.apellido_paterno' => ['required', 'string', 'max:100'],
-                'relatedForm.apellido_materno' => ['nullable', 'string', 'max:100'],
-                'relatedForm.sexo' => ['required', Rule::in(['hombre', 'mujer'])],
-                'relatedForm.curp' => ['required', 'string', 'size:18'],
-                'relatedForm.es_beneficiario' => ['required', 'boolean'],
-            ];
-        $validated = $this->validate($rules)['relatedForm'];
-        $fields = array_map(
-            fn (string $field): string => substr($field, strlen('relatedForm.')),
-            array_keys($rules),
+        $this->authorize(
+            $record === null ? 'create' : 'update',
+            $record ?? $definition['model'],
         );
-        $record->update(Arr::only($validated, $fields));
+
+        $fields = $this->relatedFields($this->section);
+        $rules = $this->relatedRules($this->section);
+        $validated = $this->validate($rules)['relatedForm'];
+        $data = Arr::only($validated, $fields);
+
+        if ($record === null) {
+            $relation->create($data);
+        } else {
+            $record->update($data);
+        }
 
         $this->cancelRelatedEdit();
-        session()->flash('status', 'El registro quedó actualizado.');
+        session()->flash('status', $record === null
+            ? 'El registro quedó creado.'
+            : 'El registro quedó actualizado.');
     }
 
     public function cancelRelatedEdit(): void
@@ -300,91 +318,22 @@ class Expediente extends Component
 
     public function editInformation(): void
     {
+        $section = $this->section;
+        abort_unless(in_array($section, [
+            'datos-generales',
+            'informacion-personal',
+            'domicilio',
+        ], true), 404);
+
         $trabajador = Trabajador::query()
             ->with(['informacionPersonal', 'domicilio'])
             ->findOrFail($this->trabajador->id);
 
-        $this->authorize('update', $trabajador);
-        $this->authorize(
-            $trabajador->informacionPersonal ? 'update' : 'create',
-            $trabajador->informacionPersonal ?? InformacionPersonal::class,
-        );
-        $this->authorize(
-            $trabajador->domicilio ? 'update' : 'create',
-            $trabajador->domicilio ?? Domicilio::class,
-        );
+        $this->authorizeInformationSection($section, $trabajador);
 
-        $this->editForm = array_merge(
-            $trabajador->only([
-                'nt',
-                'nombre',
-                'apellido_paterno',
-                'apellido_materno',
-                'sexo',
-                'nss',
-                'curp',
-                'rfc',
-                'lugar_nacimiento',
-                'tipo_sangre_id',
-            ]),
-            ['fecha_nacimiento' => $trabajador->fecha_nacimiento?->format('Y-m-d') ?? ''],
-            $trabajador->informacionPersonal?->only([
-                'estado_civil_id',
-                'nombre_conyuge',
-                'celular',
-                'telefono',
-                'correo',
-                'licencia_conducir',
-                'tipo_licencia',
-            ]) ?? [],
-            $trabajador->domicilio?->only([
-                'direccion',
-                'colonia',
-                'municipio',
-                'cp',
-            ]) ?? [],
-        );
-
-        $this->editPhoto = null;
-        $this->editingInformation = true;
-        $this->resetValidation();
-    }
-
-    public function saveInformation(): void
-    {
-        $trabajador = Trabajador::query()
-            ->with(['informacionPersonal', 'domicilio'])
-            ->findOrFail($this->trabajador->id);
-
-        $this->authorize('update', $trabajador);
-        $this->authorize(
-            $trabajador->informacionPersonal ? 'update' : 'create',
-            $trabajador->informacionPersonal ?? InformacionPersonal::class,
-        );
-        $this->authorize(
-            $trabajador->domicilio ? 'update' : 'create',
-            $trabajador->domicilio ?? Domicilio::class,
-        );
-
-        $validated = $this->validate($this->editRules());
-        $form = $validated['editForm'];
-        $uploadedPhoto = $this->editPhoto;
-        $oldPhotoPath = $trabajador->foto_path;
-        $newPhotoPath = null;
-
-        try {
-            if ($uploadedPhoto) {
-                $newPhotoPath = $uploadedPhoto->store('trabajadores/fotos', 'public');
-
-                if (! is_string($newPhotoPath) || $newPhotoPath === '') {
-                    throw new RuntimeException('No fue posible guardar la nueva fotografía.');
-                }
-
-                $form['foto_path'] = $newPhotoPath;
-            }
-
-            DB::transaction(function () use ($trabajador, $form): void {
-                $trabajador->update(Arr::only($form, [
+        $this->editForm = match ($section) {
+            'datos-generales' => array_merge(
+                $trabajador->only([
                     'nt',
                     'nombre',
                     'apellido_paterno',
@@ -393,12 +342,118 @@ class Expediente extends Component
                     'nss',
                     'curp',
                     'rfc',
-                    'fecha_nacimiento',
                     'lugar_nacimiento',
                     'tipo_sangre_id',
-                    'foto_path',
-                ]));
+                ]),
+                ['fecha_nacimiento' => $trabajador->fecha_nacimiento?->format('Y-m-d') ?? ''],
+            ),
+            'informacion-personal' => $trabajador->informacionPersonal?->only([
+                'estado_civil_id',
+                'nombre_conyuge',
+                'celular',
+                'telefono',
+                'correo',
+                'licencia_conducir',
+                'tipo_licencia',
+            ]) ?? [
+                'estado_civil_id' => '',
+                'nombre_conyuge' => '',
+                'celular' => '',
+                'telefono' => '',
+                'correo' => '',
+                'licencia_conducir' => false,
+                'tipo_licencia' => '',
+            ],
+            'domicilio' => $trabajador->domicilio?->only([
+                'direccion',
+                'colonia',
+                'municipio',
+                'cp',
+            ]) ?? [
+                'direccion' => '',
+                'colonia' => '',
+                'municipio' => '',
+                'cp' => '',
+            ],
+        };
 
+        $this->editPhoto = null;
+        $this->editingInformation = true;
+        $this->editingInformationSection = $section;
+        $this->resetValidation();
+    }
+
+    public function saveInformation(): void
+    {
+        abort_unless(
+            $this->editingInformation
+            && $this->editingInformationSection === $this->section
+            && in_array($this->section, [
+                'datos-generales',
+                'informacion-personal',
+                'domicilio',
+            ], true),
+            404,
+        );
+
+        $section = $this->editingInformationSection;
+        $trabajador = Trabajador::query()
+            ->with(['informacionPersonal', 'domicilio'])
+            ->findOrFail($this->trabajador->id);
+
+        $this->authorizeInformationSection($section, $trabajador);
+
+        $validated = $this->validate($this->editRules($section));
+        $form = $validated['editForm'];
+
+        if ($section === 'datos-generales') {
+            $oldPhotoPath = $trabajador->foto_path;
+            $newPhotoPath = null;
+
+            try {
+                if ($this->editPhoto) {
+                    $newPhotoPath = $this->editPhoto->store('trabajadores/fotos', 'public');
+
+                    if (! is_string($newPhotoPath) || $newPhotoPath === '') {
+                        throw new RuntimeException('No fue posible guardar la nueva fotografía.');
+                    }
+
+                    $form['foto_path'] = $newPhotoPath;
+                }
+
+                DB::transaction(function () use ($trabajador, $form): void {
+                    $trabajador->update(Arr::only($form, [
+                        'nt',
+                        'nombre',
+                        'apellido_paterno',
+                        'apellido_materno',
+                        'sexo',
+                        'nss',
+                        'curp',
+                        'rfc',
+                        'fecha_nacimiento',
+                        'lugar_nacimiento',
+                        'tipo_sangre_id',
+                        'foto_path',
+                    ]));
+                });
+            } catch (Throwable $exception) {
+                if ($newPhotoPath !== null) {
+                    Storage::disk('public')->delete($newPhotoPath);
+                }
+
+                throw $exception;
+            }
+
+            if (
+                $newPhotoPath !== null
+                && $oldPhotoPath !== null
+                && str_starts_with($oldPhotoPath, 'trabajadores/fotos/')
+            ) {
+                Storage::disk('public')->delete($oldPhotoPath);
+            }
+        } elseif ($section === 'informacion-personal') {
+            DB::transaction(function () use ($trabajador, $form): void {
                 $trabajador->informacionPersonal()->updateOrCreate(
                     [],
                     Arr::only($form, [
@@ -411,7 +466,9 @@ class Expediente extends Component
                         'tipo_licencia',
                     ]),
                 );
-
+            });
+        } else {
+            DB::transaction(function () use ($trabajador, $form): void {
                 $trabajador->domicilio()->updateOrCreate(
                     [],
                     Arr::only($form, [
@@ -422,33 +479,25 @@ class Expediente extends Component
                     ]),
                 );
             });
-        } catch (Throwable $exception) {
-            if ($newPhotoPath !== null) {
-                Storage::disk('public')->delete($newPhotoPath);
-            }
-
-            throw $exception;
-        }
-
-        if (
-            $newPhotoPath !== null
-            && $oldPhotoPath !== null
-            && str_starts_with($oldPhotoPath, 'trabajadores/fotos/')
-        ) {
-            Storage::disk('public')->delete($oldPhotoPath);
         }
 
         $this->trabajador->refresh();
         $this->editingInformation = false;
+        $this->editingInformationSection = null;
         $this->editPhoto = null;
         $this->resetValidation();
 
-        session()->flash('status', 'La información del trabajador quedó actualizada.');
+        session()->flash('status', match ($section) {
+            'informacion-personal' => 'La información personal quedó actualizada.',
+            'domicilio' => 'El domicilio quedó actualizado.',
+            default => 'La información general quedó actualizada.',
+        });
     }
 
     public function cancelInformationEdit(): void
     {
         $this->editingInformation = false;
+        $this->editingInformationSection = null;
         $this->editPhoto = null;
         $this->resetValidation();
     }
@@ -460,7 +509,6 @@ class Expediente extends Component
 
         $definition = $this->sectionDefinitions()[$this->section];
         $canEditRecords = in_array($this->section, [
-            'historial-laboral',
             'incapacidades',
             'vacaciones',
             'evaluaciones-clinicas',
@@ -483,19 +531,19 @@ class Expediente extends Component
         $sizeProfile = $canViewEppSizeProfile
             ? $this->trabajador->datosEppTr
             : null;
-        $currentHistory = $this->trabajador->historialLaboral()
-            ->whereDate('fecha_inicio', '<=', today()->toDateString())
-            ->with(['departamento', 'gerenciaTrabajador', 'gerencia', 'obra', 'puesto'])
-            ->orderByDesc('fecha_inicio')
-            ->orderByDesc('id')
-            ->first()
-            ?? $this->trabajador->historialLaboral()
+        $currentHistory = auth()->user()->can('viewAny', HistorialTrabajador::class)
+            ? $this->trabajador->historialLaboral()
+                ->latestEffective()
                 ->with(['departamento', 'gerenciaTrabajador', 'gerencia', 'obra', 'puesto'])
-                ->orderByDesc('fecha_inicio')
-                ->orderByDesc('id')
-                ->first();
+                ->first()
+                ?? $this->trabajador->historialLaboral()
+                    ->with(['departamento', 'gerenciaTrabajador', 'gerencia', 'obra', 'puesto'])
+                    ->orderByDesc('fecha_inicio')
+                    ->orderByDesc('id')
+                    ->first()
+            : null;
         $photoUrl = $this->publicPhotoUrl($this->trabajador->foto_path);
-        $editPhotoUrl = $this->editingInformation
+        $editPhotoUrl = $this->editingInformationSection === 'datos-generales'
             ? $this->publicPhotoUrl($this->trabajador->foto_path)
             : null;
         $origin = self::ORIGIN_ROUTES[$this->origin] ?? null;
@@ -524,6 +572,7 @@ class Expediente extends Component
                 'Lugar de nacimiento' => $this->trabajador->lugar_nacimiento,
                 'Tipo de sangre' => $this->trabajador->tipoSangre?->nombre,
             ];
+            $actions['update'] = auth()->user()->can('update', $this->trabajador);
         } elseif ($this->section === 'informacion-personal' || $this->section === 'domicilio') {
             $relation = $definition['relation'];
             if ($this->section === 'informacion-personal') {
@@ -551,12 +600,22 @@ class Expediente extends Component
                 $relation->clasificable()
                     ->orderByDesc('fecha_inicio')
                     ->orderByDesc('id');
+            } elseif ($this->section === 'historial-laboral') {
+                $relation->orderByDesc('fecha_inicio')
+                    ->orderByDesc('id');
             } else {
                 $relation->orderByDesc('id');
             }
 
-            $records = $relation->paginate(10);
+            $records = $this->section === 'historial-laboral'
+                ? $relation->get()
+                : $relation->paginate(10);
             $recordColumns = $definition['columns'];
+            $actions['create'] = in_array($this->section, [
+                'contactos-emergencia',
+                'escolaridad',
+                'dependientes-familiares',
+            ], true) && auth()->user()->can('create', $definition['model']);
         }
 
         return view('livewire.trabajadores.expediente', [
@@ -579,55 +638,114 @@ class Expediente extends Component
             'actions' => $actions,
             'photoUrl' => $photoUrl,
             'editPhotoUrl' => $editPhotoUrl,
-            'employmentSummary' => [
-                'Puesto actual' => $currentHistory?->puesto?->nombre ?? '—',
-                'Departamento actual' => $currentHistory?->departamento?->nombre ?? '—',
-                'Gerencia organizacional' => $currentHistory?->gerenciaTrabajador?->nombre ?? '—',
-                'Gerencia histórica (sistema anterior)' => $currentHistory?->gerencia?->nombre ?? '—',
-                'Obra actual' => $currentHistory?->obra?->nombre ?? '—',
-                'Estado laboral' => $currentHistory?->estado_vigencia ?? 'Sin historial',
-            ],
+            'currentHistory' => $currentHistory,
             'backUrl' => $origin === null ? route('trabajadores.index') : route($origin['route']),
             'backLabel' => $origin['label'] ?? 'Regresar a trabajadores',
-            'tiposSangre' => $this->editingInformation
+            'tiposSangre' => $this->editingInformationSection === 'datos-generales'
                 ? TipoSangre::query()->orderBy('nombre')->get()
                 : collect(),
-            'estadosCiviles' => $this->editingInformation
+            'estadosCiviles' => $this->editingInformationSection === 'informacion-personal'
                 ? EstadoCivil::query()->orderBy('nombre')->get()
                 : collect(),
-            'parentescos' => $this->editingRelatedRecordId !== null
+            'parentescos' => $this->editingRelatedSection !== null
                 ? Parentesco::query()->orderBy('nombre')->get()
                 : collect(),
         ])->layout('layouts.app', ['title' => 'Expediente | Capital Humano']);
     }
 
-    private function editRules(): array
+    private function editRules(string $section): array
     {
-        return [
-            'editForm.nt' => ['required', 'string', 'max:15', Rule::unique('trabajadors', 'nt')->ignore($this->trabajador->id)],
-            'editForm.nombre' => ['required', 'string', 'max:100'],
-            'editForm.apellido_paterno' => ['required', 'string', 'max:100'],
-            'editForm.apellido_materno' => ['nullable', 'string', 'max:100'],
-            'editForm.sexo' => ['required', Rule::in(['hombre', 'mujer'])],
-            'editForm.nss' => ['nullable', 'string', 'max:20'],
-            'editForm.curp' => ['required', 'string', 'size:18', Rule::unique('trabajadors', 'curp')->ignore($this->trabajador->id)],
-            'editForm.rfc' => ['nullable', 'string', 'max:13'],
-            'editForm.fecha_nacimiento' => ['required', 'date'],
-            'editForm.lugar_nacimiento' => ['required', 'string', 'max:150'],
-            'editForm.tipo_sangre_id' => ['required', 'integer', 'exists:tipo_sangres,id'],
-            'editForm.estado_civil_id' => ['required', 'integer', 'exists:estado_civils,id'],
-            'editForm.nombre_conyuge' => ['nullable', 'string', 'max:100'],
-            'editForm.celular' => ['nullable', 'string', 'max:20'],
-            'editForm.telefono' => ['nullable', 'string', 'max:20'],
-            'editForm.correo' => ['nullable', 'email', 'max:100'],
-            'editForm.licencia_conducir' => ['required', 'boolean'],
-            'editForm.tipo_licencia' => ['nullable', 'string', 'max:50'],
-            'editForm.direccion' => ['required', 'string', 'max:200'],
-            'editForm.colonia' => ['required', 'string', 'max:100'],
-            'editForm.municipio' => ['required', 'string', 'max:100'],
-            'editForm.cp' => ['required', 'string', 'max:5'],
-            'editPhoto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-        ];
+        $rules = match ($section) {
+            'datos-generales' => [
+                'nt' => ['required', 'string', 'max:15', Rule::unique('trabajadors', 'nt')->ignore($this->trabajador->id)],
+                'nombre' => ['required', 'string', 'max:100'],
+                'apellido_paterno' => ['required', 'string', 'max:100'],
+                'apellido_materno' => ['nullable', 'string', 'max:100'],
+                'sexo' => ['required', Rule::in(['hombre', 'mujer'])],
+                'nss' => ['nullable', 'string', 'max:20'],
+                'curp' => ['required', 'string', 'size:18', Rule::unique('trabajadors', 'curp')->ignore($this->trabajador->id)],
+                'rfc' => ['nullable', 'string', 'max:13'],
+                'fecha_nacimiento' => ['required', 'date'],
+                'lugar_nacimiento' => ['required', 'string', 'max:150'],
+                'tipo_sangre_id' => ['required', 'integer', 'exists:tipo_sangres,id'],
+            ],
+            'informacion-personal' => [
+                'estado_civil_id' => ['required', 'integer', 'exists:estado_civils,id'],
+                'nombre_conyuge' => ['nullable', 'string', 'max:100'],
+                'celular' => ['nullable', 'string', 'max:20'],
+                'telefono' => ['nullable', 'string', 'max:20'],
+                'correo' => ['nullable', 'email', 'max:100'],
+                'licencia_conducir' => ['required', 'boolean'],
+                'tipo_licencia' => ['nullable', 'string', 'max:50'],
+            ],
+            'domicilio' => [
+                'direccion' => ['required', 'string', 'max:200'],
+                'colonia' => ['required', 'string', 'max:100'],
+                'municipio' => ['required', 'string', 'max:100'],
+                'cp' => ['required', 'string', 'max:5'],
+            ],
+            default => abort(404),
+        };
+
+        $prefixed = [];
+        foreach ($rules as $field => $fieldRules) {
+            $prefixed['editForm.'.$field] = $fieldRules;
+        }
+
+        if ($section === 'datos-generales') {
+            $prefixed['editPhoto'] = ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'];
+        }
+
+        return $prefixed;
+    }
+
+    private function authorizeInformationSection(string $section, Trabajador $trabajador): void
+    {
+        if ($section === 'datos-generales') {
+            $this->authorize('update', $trabajador);
+
+            return;
+        }
+
+        $record = $section === 'informacion-personal'
+            ? $trabajador->informacionPersonal
+            : $trabajador->domicilio;
+        $model = $section === 'informacion-personal'
+            ? InformacionPersonal::class
+            : Domicilio::class;
+
+        $this->authorize($record ? 'update' : 'create', $record ?? $model);
+    }
+
+    private function relatedFields(string $section): array
+    {
+        $request = match ($section) {
+            'contactos-emergencia' => new StoreContactoEmergenciaRequest(),
+            'escolaridad' => new StoreEscolaridadRequest(),
+            'dependientes-familiares' => new StoreDependienteFamiliarRequest(),
+            default => abort(404),
+        };
+
+        return array_values(array_diff(array_keys($request->rules()), ['trabajador_id']));
+    }
+
+    private function relatedRules(string $section): array
+    {
+        $request = match ($section) {
+            'contactos-emergencia' => new StoreContactoEmergenciaRequest(),
+            'escolaridad' => new StoreEscolaridadRequest(),
+            'dependientes-familiares' => new StoreDependienteFamiliarRequest(),
+            default => abort(404),
+        };
+
+        $rules = [];
+        foreach ($request->rules() as $field => $fieldRules) {
+            if ($field !== 'trabajador_id') {
+                $rules['relatedForm.'.$field] = $fieldRules;
+            }
+        }
+
+        return $rules;
     }
 
     private function loadAuthorizedRelations(): void

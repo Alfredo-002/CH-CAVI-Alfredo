@@ -47,42 +47,7 @@
                         </p>
                     </div>
 
-                    @can('update', $trabajador)
-                        @unless ($editingInformation)
-                            <button
-                                type="button"
-                                wire:click="editInformation"
-                                class="inline-flex items-center justify-center rounded-xl bg-white px-5 py-3 text-sm font-bold text-red-900 shadow-lg transition hover:bg-red-50 focus:outline-none focus:ring-4 focus:ring-white/30"
-                            >
-                                Editar información
-                            </button>
-                        @endunless
-                    @endcan
                 </div>
-
-                <dl class="grid gap-3 border-t border-white/15 bg-red-950/30 px-6 py-5 sm:grid-cols-2 sm:px-8 lg:grid-cols-5">
-                    @foreach ($employmentSummary as $label => $value)
-                        <div class="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-                            <dt class="text-[10px] font-bold uppercase tracking-[0.15em] text-red-100">{{ $label }}</dt>
-                            <dd class="mt-1.5 text-sm font-semibold text-white">
-                                @if ($label === 'Estado laboral')
-                                    @php
-                                        $statusClasses = match ($value) {
-                                            'Activo' => 'bg-emerald-100 text-emerald-800',
-                                            'Próximo' => 'bg-amber-100 text-amber-900',
-                                            'Vencido' => 'bg-red-100 text-red-900',
-                                            'Inactivo' => 'bg-slate-200 text-slate-700',
-                                            default => 'bg-white/15 text-white',
-                                        };
-                                    @endphp
-                                    <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold {{ $statusClasses }}">{{ $value }}</span>
-                                @else
-                                    {{ $value }}
-                                @endif
-                            </dd>
-                        </div>
-                    @endforeach
-                </dl>
             </div>
         </header>
 
@@ -90,11 +55,14 @@
             <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5">
                 <div class="border-b border-slate-100 px-6 py-5 sm:px-8">
                     <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">Expediente</p>
-                    <h2 class="mt-1 text-2xl font-black text-slate-950">Editar información</h2>
-                    <p class="mt-2 text-sm text-slate-500">Actualiza los datos generales, personales y el domicilio del trabajador.</p>
+                    <h2 class="mt-1 text-2xl font-black text-slate-950">
+                        Editar {{ $activeSection['label'] }}
+                    </h2>
+                    <p class="mt-2 text-sm text-slate-500">Los cambios se aplicarán únicamente a esta sección.</p>
                 </div>
 
                 <form wire:submit="saveInformation" class="space-y-8 p-6 sm:p-8">
+                    @if ($editingInformationSection === 'datos-generales')
                     <fieldset>
                         <legend class="mb-4 text-lg font-bold text-red-950">Datos generales</legend>
                         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -169,7 +137,9 @@
                             </label>
                         </div>
                     </fieldset>
+                    @endif
 
+                    @if ($editingInformationSection === 'informacion-personal')
                     <fieldset class="border-t border-slate-100 pt-7">
                         <legend class="mb-4 text-lg font-bold text-red-950">Información personal</legend>
                         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -204,7 +174,9 @@
                             </label>
                         </div>
                     </fieldset>
+                    @endif
 
+                    @if ($editingInformationSection === 'domicilio')
                     <fieldset class="border-t border-slate-100 pt-7">
                         <legend class="mb-4 text-lg font-bold text-red-950">Domicilio</legend>
                         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -222,6 +194,7 @@
                             @endforeach
                         </div>
                     </fieldset>
+                    @endif
 
                     <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:justify-end">
                         <button type="button" wire:click="cancelInformationEdit" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
@@ -252,9 +225,28 @@
                 </nav>
 
                 <section class="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5">
-                    <div class="border-b border-slate-100 px-6 py-5 sm:px-8">
-                        <p class="text-xs font-bold uppercase tracking-[0.18em] text-red-800">Expediente · {{ $trabajador->nt }}</p>
-                        <h2 class="mt-1 text-2xl font-black text-slate-950">{{ $activeSection['label'] }}</h2>
+                    <div class="flex flex-col gap-4 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-[0.18em] text-red-800">Expediente · {{ $trabajador->nt }}</p>
+                            <h2 class="mt-1 text-2xl font-black text-slate-950">{{ $activeSection['label'] }}</h2>
+                        </div>
+                        @if (in_array($currentSectionKey, ['datos-generales', 'informacion-personal', 'domicilio'], true) && ($actions['update'] || $actions['create']))
+                            <button
+                                type="button"
+                                wire:click="editInformation"
+                                class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md shadow-red-900/15 transition hover:bg-red-800"
+                            >
+                                {{ $actions['create'] ? 'Registrar información' : 'Editar información' }}
+                            </button>
+                        @elseif (in_array($currentSectionKey, ['contactos-emergencia', 'escolaridad', 'dependientes-familiares'], true) && $actions['create'])
+                            <button
+                                type="button"
+                                wire:click="createRelatedRecord"
+                                class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md shadow-red-900/15 transition hover:bg-red-800"
+                            >
+                                Agregar registro
+                            </button>
+                        @endif
                     </div>
 
                     <div class="p-6 sm:p-8">
@@ -314,18 +306,20 @@
                         @if ($editingRelatedSection === $currentSectionKey)
                             <form wire:submit="saveRelatedRecord" class="mb-6 space-y-5 rounded-2xl border border-red-100 bg-red-50/40 p-5">
                                 <h3 class="text-lg font-black text-slate-950">
-                                    {{ $currentSectionKey === 'contactos-emergencia' ? 'Editar contacto de emergencia' : 'Editar dependiente familiar' }}
+                                    {{ $editingRelatedRecordId === null ? 'Registrar ' : 'Editar ' }}{{ $activeSection['label'] }}
                                 </h3>
-                                <label class="block">
-                                    <span class="text-sm font-semibold text-slate-700">Parentesco</span>
-                                    <select wire:model="relatedForm.parentesco_id" class="form-input mt-2 w-full">
-                                        <option value="">Selecciona...</option>
-                                        @foreach ($parentescos as $parentesco)
-                                            <option value="{{ $parentesco->id }}">{{ $parentesco->nombre }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('relatedForm.parentesco_id')<span class="field-error">{{ $message }}</span>@enderror
-                                </label>
+                                @if (in_array($currentSectionKey, ['contactos-emergencia', 'dependientes-familiares'], true))
+                                    <label class="block">
+                                        <span class="text-sm font-semibold text-slate-700">Parentesco</span>
+                                        <select wire:model="relatedForm.parentesco_id" class="form-input mt-2 w-full">
+                                            <option value="">Selecciona...</option>
+                                            @foreach ($parentescos as $parentesco)
+                                                <option value="{{ $parentesco->id }}">{{ $parentesco->nombre }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('relatedForm.parentesco_id')<span class="field-error">{{ $message }}</span>@enderror
+                                    </label>
+                                @endif
 
                                 @if ($currentSectionKey === 'contactos-emergencia')
                                     <div class="grid gap-4 sm:grid-cols-2">
@@ -338,6 +332,33 @@
                                             <span class="text-sm font-semibold text-slate-700">Teléfono</span>
                                             <input wire:model="relatedForm.telefono_emergencia" maxlength="50" class="form-input mt-2 w-full">
                                             @error('relatedForm.telefono_emergencia')<span class="field-error">{{ $message }}</span>@enderror
+                                        </label>
+                                    </div>
+                                @elseif ($currentSectionKey === 'escolaridad')
+                                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                        @foreach ([
+                                            'escolaridad' => ['Escolaridad', 100],
+                                            'profesion' => ['Profesión', 100],
+                                            'doc_profecion' => ['Documento de profesión', 100],
+                                            'matricula_cp' => ['Matrícula / cédula', 8],
+                                            'estudia_algo' => ['Qué estudia', 50],
+                                            'becas_escolares' => ['Becas escolares', 100],
+                                            'grado_escolar' => ['Grado escolar', 100],
+                                        ] as $field => [$label, $max])
+                                            <label>
+                                                <span class="text-sm font-semibold text-slate-700">{{ $label }}</span>
+                                                <input wire:model="relatedForm.{{ $field }}" maxlength="{{ $max }}" class="form-input mt-2 w-full">
+                                                @error('relatedForm.'.$field)<span class="field-error">{{ $message }}</span>@enderror
+                                            </label>
+                                        @endforeach
+                                        <label>
+                                            <span class="text-sm font-semibold text-slate-700">Estudia actualmente</span>
+                                            <select wire:model="relatedForm.estudia" class="form-input mt-2 w-full">
+                                                <option value="">Selecciona...</option>
+                                                <option value="si">Sí</option>
+                                                <option value="no">No</option>
+                                            </select>
+                                            @error('relatedForm.estudia')<span class="field-error">{{ $message }}</span>@enderror
                                         </label>
                                     </div>
                                 @else
@@ -372,17 +393,17 @@
 
                                 <div class="flex justify-end gap-3">
                                     <button type="button" wire:click="cancelRelatedEdit" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700">Cancelar</button>
-                                    <button type="submit" class="rounded-xl bg-red-900 px-5 py-2 text-sm font-bold text-white hover:bg-red-800">Guardar cambios</button>
+                                    <button type="submit" class="rounded-xl bg-red-900 px-5 py-2 text-sm font-bold text-white hover:bg-red-800">Guardar</button>
                                 </div>
                             </form>
                         @endif
 
                         @if ($currentSectionKey === 'datos-generales')
-                            <dl class="grid gap-5 sm:grid-cols-2">
+                            <dl class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                                 @foreach ($details as $label => $value)
-                                    <div class="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                                    <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 shadow-sm">
                                         <dt class="text-xs font-bold uppercase tracking-wide text-slate-400">{{ $label }}</dt>
-                                        <dd class="mt-2 text-sm font-semibold text-slate-800">{{ $this->formatValue($value) }}</dd>
+                                        <dd class="mt-2 break-words text-sm font-semibold text-slate-800">{{ $this->formatValue($value) }}</dd>
                                     </div>
                                 @endforeach
                             </dl>
@@ -392,15 +413,169 @@
                                     No hay información registrada.
                                 </p>
                             @else
-                                <dl class="grid gap-4 sm:grid-cols-2">
+                                <dl class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                                     @foreach ($details as $label => $value)
-                                        <div class="rounded-2xl border border-slate-100 p-4">
-                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-400">{{ $label }}</dt>
-                                            <dd class="mt-2 text-sm font-semibold text-slate-800">{{ $this->formatValue($value) }}</dd>
+                                        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                            <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">{{ $label }}</dt>
+                                            <dd class="mt-2 break-words text-sm font-semibold text-slate-900">{{ $this->formatValue($value) }}</dd>
                                         </div>
                                     @endforeach
                                 </dl>
                             @endif
+                        @elseif (in_array($currentSectionKey, ['contactos-emergencia', 'escolaridad', 'dependientes-familiares'], true))
+                            @if ($records->isEmpty())
+                                <p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
+                                    No hay información registrada.
+                                </p>
+                            @else
+                                <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                    @foreach ($records as $record)
+                                        <article wire:key="record-card-{{ $currentSectionKey }}-{{ $record->id }}" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                            <dl class="grid gap-3">
+                                                @foreach ($recordColumns as $label => $field)
+                                                    <div class="rounded-xl bg-slate-50 p-3">
+                                                        <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">{{ $label }}</dt>
+                                                        <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ $this->formatValue(data_get($record, $field)) }}</dd>
+                                                    </div>
+                                                @endforeach
+                                            </dl>
+                                            @can('update', $record)
+                                                <button
+                                                    type="button"
+                                                    wire:click="editRelatedRecord({{ $record->id }})"
+                                                    class="mt-4 rounded-lg border border-red-200 px-4 py-2 text-sm font-bold text-red-900 transition hover:bg-red-50"
+                                                >
+                                                    Editar información
+                                                </button>
+                                            @endcan
+                                        </article>
+                                    @endforeach
+                                </div>
+                                <div class="mt-5">{{ $records->links() }}</div>
+                            @endif
+                        @elseif ($currentSectionKey === 'historial-laboral')
+                            <section aria-labelledby="current-employment-heading" class="rounded-3xl border border-red-200 bg-gradient-to-br from-red-50 to-white p-5 shadow-sm sm:p-7">
+                                <p class="text-xs font-bold uppercase tracking-[0.18em] text-red-800">Situación laboral actual</p>
+                                <h3 id="current-employment-heading" class="mt-1 text-xl font-black text-red-950">Registro laboral más reciente</h3>
+                                @if ($currentHistory)
+                                    <dl class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                        @foreach ([
+                                            'Gerencia organizacional' => $currentHistory->gerenciaTrabajador?->nombre ?? $currentHistory->gerencia?->nombre,
+                                            'Departamento' => $currentHistory->departamento?->nombre,
+                                            'Puesto' => $currentHistory->puesto?->nombre,
+                                            'Obra' => $currentHistory->obra?->nombre,
+                                            'Fecha de inicio' => $currentHistory->fecha_inicio,
+                                            ($currentHistory->fecha_fin !== null && ! $currentHistory->activo
+                                                ? 'Fecha de baja'
+                                                : 'Fecha de fin') => $currentHistory->fecha_fin,
+                                            'Estado laboral' => $currentHistory->estado_vigencia,
+                                            'Correo laboral' => $currentHistory->correo_laboral,
+                                            'Registro patronal' => $currentHistory->registro_patronal,
+                                        ] as $label => $value)
+                                            <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                                                <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">{{ $label }}</dt>
+                                                <dd class="mt-2 text-sm font-semibold text-slate-900">
+                                                    @if ($label === 'Estado laboral')
+                                                        @php
+                                                            $statusClasses = match ($value) {
+                                                                'Activo' => 'bg-emerald-100 text-emerald-800',
+                                                                'Próximo' => 'bg-amber-100 text-amber-900',
+                                                                'Vencido' => 'bg-red-100 text-red-900',
+                                                                'Inactivo' => 'bg-slate-200 text-slate-700',
+                                                                default => 'bg-slate-100 text-slate-700',
+                                                            };
+                                                        @endphp
+                                                        <span class="inline-flex rounded-full px-3 py-1 text-xs font-bold {{ $statusClasses }}">{{ $value }}</span>
+                                                    @else
+                                                        {{ $this->formatValue($value) }}
+                                                    @endif
+                                                </dd>
+                                            </div>
+                                        @endforeach
+                                        @can('view', $currentHistory)
+                                            <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                                                <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Salario base</dt>
+                                                <dd class="mt-2 text-sm font-semibold text-slate-900">{{ $this->formatValue($currentHistory->salario_base) }}</dd>
+                                            </div>
+                                            <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                                                <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Salario diario</dt>
+                                                <dd class="mt-2 text-sm font-semibold text-slate-900">{{ $this->formatValue($currentHistory->salario_diario) }}</dd>
+                                            </div>
+                                        @endcan
+                                    </dl>
+                                @else
+                                    <p class="mt-4 rounded-2xl border border-dashed border-red-200 bg-white/80 px-5 py-8 text-center text-sm font-semibold text-slate-600">
+                                        No hay información registrada.
+                                    </p>
+                                @endif
+                            </section>
+
+                            <section aria-labelledby="employment-history-heading" class="mt-8">
+                                <div class="mb-5">
+                                    <p class="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">Movimientos registrados</p>
+                                    <h3 id="employment-history-heading" class="mt-1 text-xl font-black text-slate-950">Historial de movimientos laborales</h3>
+                                </div>
+                                @if ($records->isEmpty())
+                                    <p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
+                                        No hay información registrada.
+                                    </p>
+                                @else
+                                    <ol class="relative space-y-5 border-l-2 border-red-100 pl-5 sm:pl-7">
+                                        @foreach ($records as $movement)
+                                            <li wire:key="history-movement-{{ $movement->id }}" class="relative">
+                                                @php
+                                                    $isCurrentMovement = $currentHistory?->id === $movement->id && $movement->estaVigente();
+                                                    $movementLabel = $isCurrentMovement
+                                                        ? 'Movimiento actual'
+                                                        : ($movement->fecha_inicio?->gt(today()) ? 'Próximo movimiento' : 'Movimiento anterior');
+                                                @endphp
+                                                <span class="absolute -left-[1.65rem] top-5 h-3 w-3 rounded-full border-2 border-white {{ $isCurrentMovement ? 'bg-red-900 ring-4 ring-red-100' : 'bg-slate-400' }} sm:-left-[2.15rem]"></span>
+                                                <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                                                    <div class="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
+                                                        <div>
+                                                            <p class="text-[11px] font-black uppercase tracking-[0.16em] {{ $isCurrentMovement ? 'text-red-800' : 'text-slate-500' }}">
+                                                                {{ $movementLabel }}
+                                                            </p>
+                                                            <h4 class="mt-1 text-base font-black text-slate-950">
+                                                                {{ $this->formatValue($movement->fecha_inicio) }}
+                                                                <span class="font-medium text-slate-500">
+                                                                    {{ $movement->fecha_fin !== null && ! $movement->activo ? '— Baja: ' : '— ' }}{{ $this->formatValue($movement->fecha_fin) }}
+                                                                </span>
+                                                            </h4>
+                                                        </div>
+                                                        <span class="inline-flex w-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{{ $movement->estado_vigencia }}</span>
+                                                    </div>
+                                                    <dl class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                                        @foreach ([
+                                                            'Gerencia' => $movement->gerenciaTrabajador?->nombre ?? $movement->gerencia?->nombre,
+                                                            'Departamento' => $movement->departamento?->nombre,
+                                                            'Puesto' => $movement->puesto?->nombre,
+                                                            'Obra' => $movement->obra?->nombre,
+                                                            'Correo laboral' => $movement->correo_laboral,
+                                                            'Registro patronal' => $movement->registro_patronal,
+                                                        ] as $label => $value)
+                                                            <div class="rounded-xl bg-slate-50 p-3">
+                                                                <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">{{ $label }}</dt>
+                                                                <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ $this->formatValue($value) }}</dd>
+                                                            </div>
+                                                        @endforeach
+                                                        @can('view', $movement)
+                                                            <div class="rounded-xl bg-slate-50 p-3">
+                                                                <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Salario base</dt>
+                                                                <dd class="mt-1.5 text-sm font-semibold text-slate-900">{{ $this->formatValue($movement->salario_base) }}</dd>
+                                                            </div>
+                                                            <div class="rounded-xl bg-slate-50 p-3">
+                                                                <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Salario diario</dt>
+                                                                <dd class="mt-1.5 text-sm font-semibold text-slate-900">{{ $this->formatValue($movement->salario_diario) }}</dd>
+                                                            </div>
+                                                        @endcan
+                                                    </dl>
+                                                </article>
+                                            </li>
+                                        @endforeach
+                                    </ol>
+                                @endif
+                            </section>
                         @elseif ($records->isEmpty())
                             <p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
                                 No hay información registrada.

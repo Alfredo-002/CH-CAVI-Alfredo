@@ -113,18 +113,27 @@ class TrabajadorExpedienteTest extends TestCase
             'registro_patronal' => 'REG-LEG-001',
             'activo' => true,
         ]);
-
-        $user = $this->userWithPermissions(['trabajadores' => ['view']]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view'],
+            'historial_laboral' => ['view'],
+        ]);
 
         Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $organizationalWorker])
+            ->call('selectSection', 'historial-laboral')
             ->assertSee('Gerencia organizacional')
-            ->assertSee('Gerencia CAVI organizacional')
-            ->assertSee('Gerencia histórica (sistema anterior)');
+            ->assertSee('Gerencia CAVI organizacional');
 
         Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $legacyWorker])
+            ->call('selectSection', 'historial-laboral')
             ->assertSee('Gerencia organizacional')
-            ->assertSee('Gerencia histórica (sistema anterior)')
             ->assertSee('Gerencia histórica previa');
+
+        $withoutHistoryPermission = $this->userWithRole(User::TIPO_CONSULTA, 'Sistemas');
+        Livewire::actingAs($withoutHistoryPermission)
+            ->test(Expediente::class, ['trabajador' => $organizationalWorker])
+            ->assertDontSee('Gerencia CAVI organizacional')
+            ->assertDontSee('REG-ORG-001')
+            ->assertDontSee('18000.00');
     }
 
     public function test_worker_without_section_view_permission_cannot_open_that_section(): void
@@ -339,6 +348,7 @@ class TrabajadorExpedienteTest extends TestCase
     public function test_one_to_one_sections_show_empty_state_and_create_option_only_when_allowed(): void
     {
         $trabajador = Trabajador::factory()->create();
+        $estadoCivil = EstadoCivil::factory()->create(['nombre' => 'Soltero']);
         $user = $this->userWithPermissions([
             'trabajadores' => ['view'],
             'informacion_personal' => ['view', 'create'],
@@ -349,14 +359,20 @@ class TrabajadorExpedienteTest extends TestCase
             ->test(Expediente::class, ['trabajador' => $trabajador])
             ->call('selectSection', 'informacion-personal')
             ->assertSee('No hay información registrada.')
+            ->assertSee('Registrar información')
             ->assertDontSee('Agregar (próximamente)')
-            ->assertDontSee('Editar información');
+            ->call('editInformation')
+            ->set('editForm.estado_civil_id', $estadoCivil->id)
+            ->call('saveInformation')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, $trabajador->informacionPersonal()->count());
 
         Livewire::actingAs($user)
             ->test(Expediente::class, ['trabajador' => $trabajador])
             ->call('selectSection', 'domicilio')
             ->assertSee('No hay información registrada.')
-            ->assertDontSee('Agregar (próximamente)');
+            ->assertDontSee('Registrar información');
     }
 
     public function test_existing_one_to_one_section_shows_its_data_and_update_option(): void
@@ -378,7 +394,7 @@ class TrabajadorExpedienteTest extends TestCase
             ->call('selectSection', 'informacion-personal')
             ->assertSee('Soltero')
             ->assertSee('5559876543')
-            ->assertDontSee('Editar información')
+            ->assertSee('Editar información')
             ->assertDontSee('Agregar (próximamente)');
     }
 
@@ -547,7 +563,7 @@ class TrabajadorExpedienteTest extends TestCase
             'departamento_id' => Departamento::query()->create(['nombre' => 'Atracción'])->id,
             'puesto_id' => Puesto::query()->create(['nombre' => 'Reclutador'])->id,
             'obra_id' => Obra::query()->create(['nombre' => 'Obra Zacatecas'])->id,
-            'fecha_inicio' => '2025-01-01',
+            'fecha_inicio' => today()->subDay()->toDateString(),
             'fecha_fin' => null,
             'salario_base' => '18000',
             'salario_diario' => '600',
@@ -593,13 +609,13 @@ class TrabajadorExpedienteTest extends TestCase
             ->assertSee('Atracción')
             ->assertSee('Obra Zacatecas')
             ->assertSee('REG-EXP-001')
+            ->assertSee('Situación laboral actual')
+            ->assertSee('Historial de movimientos laborales')
             ->assertSee('Salario base')
             ->assertSee('Salario diario')
             ->assertSee('18000.00')
             ->assertSee('600.00')
             ->assertSee('laboral@example.test')
-            ->assertSee('Activo almacenado')
-            ->assertSee('Vigencia calculada')
             ->assertSee('Activo')
             ->assertDontSee('>ID<');
     }
@@ -630,16 +646,43 @@ class TrabajadorExpedienteTest extends TestCase
             ->assertSee('Editar información')
             ->call('editInformation')
             ->assertSet('editingInformation', true)
+            ->assertSee('Número de trabajador')
+            ->assertDontSee('Celular')
+            ->assertDontSee('Dirección')
             ->set('editForm.nombre', 'Nombre actualizado')
             ->set('editForm.lugar_nacimiento', 'Sombrerete, Zac.')
-            ->set('editForm.celular', '6149999999')
-            ->set('editForm.direccion', 'Dirección actualizada')
             ->call('saveInformation')
             ->assertHasNoErrors()
             ->assertSet('editingInformation', false);
 
         $this->assertSame('Nombre actualizado', $worker->fresh()->nombre);
         $this->assertSame('Sombrerete, Zac.', $worker->fresh()->lugar_nacimiento);
+
+        $component->call('editInformation')
+            ->set('editForm.nombre', 'Este cambio se cancela')
+            ->call('cancelInformationEdit')
+            ->assertSet('editingInformation', false);
+        $this->assertSame('Nombre actualizado', $worker->fresh()->nombre);
+
+        $component->call('selectSection', 'informacion-personal')
+            ->call('editInformation')
+            ->assertSet('editingInformationSection', 'informacion-personal')
+            ->assertSee('Celular')
+            ->assertDontSee('Número de trabajador')
+            ->assertDontSee('Dirección')
+            ->set('editForm.celular', '6149999999')
+            ->call('saveInformation')
+            ->assertHasNoErrors();
+
+        $component->call('selectSection', 'domicilio')
+            ->call('editInformation')
+            ->assertSet('editingInformationSection', 'domicilio')
+            ->assertSee('Dirección')
+            ->assertDontSee('Celular')
+            ->set('editForm.direccion', 'Dirección actualizada')
+            ->call('saveInformation')
+            ->assertHasNoErrors();
+
         $this->assertSame('6149999999', $worker->fresh()->informacionPersonal->celular);
         $this->assertSame('Dirección actualizada', $worker->fresh()->domicilio->direccion);
         $this->assertSame(1, $worker->informacionPersonal()->count());
@@ -652,6 +695,8 @@ class TrabajadorExpedienteTest extends TestCase
             ->assertForbidden();
 
         Livewire::actingAs($unauthorized)->test(Expediente::class, ['trabajador' => $worker])
+            ->set('editingInformation', true)
+            ->set('editingInformationSection', 'datos-generales')
             ->call('saveInformation')
             ->assertForbidden();
     }
@@ -682,6 +727,16 @@ class TrabajadorExpedienteTest extends TestCase
             'curp' => 'ABCD120101HCHRRR01',
             'es_beneficiario' => false,
         ]);
+        $schooling = $worker->escolaridades()->create([
+            'escolaridad' => 'Licenciatura',
+            'profesion' => 'Ingeniería',
+            'doc_profecion' => 'Título',
+            'matricula_cp' => 'CED-123',
+            'estudia' => 'no',
+            'estudia_algo' => null,
+            'becas_escolares' => null,
+            'grado_escolar' => 'Titulado',
+        ]);
         $recruitment = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Reclutamiento');
         $psychology = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Psicología');
 
@@ -706,15 +761,25 @@ class TrabajadorExpedienteTest extends TestCase
             ->call('saveRelatedRecord')
             ->assertHasNoErrors();
 
+        Livewire::actingAs($recruitment)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'escolaridad')
+            ->call('editRelatedRecord', $schooling->id)
+            ->set('relatedForm.profesion', 'Ingeniería actualizada')
+            ->call('saveRelatedRecord')
+            ->assertHasNoErrors();
+
         $this->assertSame('Ana actualizada', $worker->fresh()->nombre);
         $this->assertSame(1, $worker->informacionPersonal()->count());
         $this->assertSame(1, $worker->domicilio()->count());
         $this->assertSame(1, $worker->contactosEmergencia()->count());
         $this->assertSame(1, $worker->dependientesFamiliares()->count());
+        $this->assertSame(1, $worker->escolaridades()->count());
         $this->assertSame('Contacto actualizado', $contact->fresh()->emergencia_c);
         $this->assertSame('Dependiente actualizado', $dependent->fresh()->nombre);
+        $this->assertSame('Ingeniería actualizada', $schooling->fresh()->profesion);
         $this->assertFalse($psychology->can('update', $worker));
         $this->assertFalse($psychology->can('update', new Clinico()));
+        $this->assertFalse($psychology->can('update', $schooling));
     }
 
     public function test_expediente_edits_a_clinical_record_through_the_existing_laboratory_form(): void
@@ -770,7 +835,7 @@ class TrabajadorExpedienteTest extends TestCase
         $this->assertDatabaseHas('clinicos', ['id' => $evaluation->id, 'trabajador_id' => $worker->id]);
     }
 
-    public function test_expediente_edits_history_through_the_existing_worker_form(): void
+    public function test_history_movements_are_immutable_in_the_expediente_and_history_form(): void
     {
         $worker = Trabajador::factory()->create();
         $history = $worker->historialLaboral()->create([
@@ -788,27 +853,88 @@ class TrabajadorExpedienteTest extends TestCase
         ]);
         $user = $this->userWithPermissions([
             'trabajadores' => ['view'],
-            'historial_laboral' => ['view', 'update'],
+            'historial_laboral' => ['view', 'update', 'delete'],
         ]);
+
+        $this->assertFalse($user->can('update', $history));
+        $this->assertFalse($user->can('delete', $history));
 
         Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
             ->call('selectSection', 'historial-laboral')
+            ->assertSee('Historial de movimientos laborales')
+            ->assertDontSee('Editar información')
+            ->assertDontSee('wire:click="editRecord('.$history->id.')"', false)
             ->call('editRecord', $history->id)
-            ->assertRedirect(route('trabajadores.historial-laboral', [
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->get(route('trabajadores.historial-laboral', [
                 'trabajador' => $worker->id,
                 'editar' => $history->id,
                 'desde_expediente' => 1,
-            ]));
+            ]))
+            ->assertForbidden();
 
         Livewire::actingAs($user)
-            ->withQueryParams(['editar' => $history->id, 'desde_expediente' => 1])
             ->test(\App\Livewire\Trabajadores\HistorialLaboral::class, ['trabajador' => $worker])
-            ->assertSet('editingId', $history->id)
-            ->call('save')
-            ->assertHasNoErrors();
+            ->call('edit', $history->id)
+            ->assertForbidden();
+
+        Livewire::actingAs($user)
+            ->test(\App\Livewire\Trabajadores\HistorialLaboral::class, ['trabajador' => $worker])
+            ->call('delete', $history->id)
+            ->assertForbidden();
 
         $this->assertSame(1, HistorialTrabajador::query()->where('trabajador_id', $worker->id)->count());
         $this->assertDatabaseHas('historial_trabajadores', ['id' => $history->id]);
+        $this->assertSame('2025-01-01', $history->fresh()->fecha_inicio->format('Y-m-d'));
+        $this->assertSame('18000.00', $history->fresh()->salario_base);
+    }
+
+    public function test_creating_a_new_employment_movement_preserves_the_previous_record(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $department = Departamento::query()->create(['nombre' => 'Departamento nuevo']);
+        $worksite = Obra::query()->create(['nombre' => 'Obra nueva']);
+        $position = Puesto::query()->create(['nombre' => 'Puesto nuevo']);
+        $oldGerencia = Gerencia::query()->create(['nombre' => 'Gerencia anterior']);
+        $organizationalGerencia = GerenciaTrabajador::query()->create(['nombre' => 'Gerencia nueva']);
+        $oldHistory = $worker->historialLaboral()->create([
+            'gerencia_id' => $oldGerencia->id,
+            'departamento_id' => $department->id,
+            'obra_id' => $worksite->id,
+            'puesto_id' => $position->id,
+            'fecha_inicio' => today()->subYear()->toDateString(),
+            'fecha_fin' => null,
+            'salario_base' => '18000',
+            'salario_diario' => '600',
+            'registro_patronal' => 'REG-OLD',
+            'activo' => true,
+        ]);
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Reclutamiento');
+
+        Livewire::actingAs($user)
+            ->test(\App\Livewire\Trabajadores\HistorialLaboral::class, ['trabajador' => $worker])
+            ->set('form.gerencia_trabajador_id', $organizationalGerencia->id)
+            ->set('form.departamento_id', $department->id)
+            ->set('form.obra_id', $worksite->id)
+            ->set('form.puesto_id', $position->id)
+            ->set('form.fecha_inicio', today()->toDateString())
+            ->set('form.fecha_fin', '')
+            ->set('form.salario_base', '20000')
+            ->set('form.salario_diario', '700')
+            ->set('form.registro_patronal', 'REG-NEW')
+            ->set('form.activo', true)
+            ->set('form.correo_laboral', 'new@example.test')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $newHistory = $worker->historialLaboral()->latest('id')->firstOrFail();
+        $this->assertNotSame($oldHistory->id, $newHistory->id);
+        $this->assertSame(2, $worker->historialLaboral()->count());
+        $this->assertNull($oldHistory->fresh()->fecha_fin);
+        $this->assertSame($oldGerencia->id, $oldHistory->fresh()->gerencia_id);
+        $this->assertSame($newHistory->id, $worker->historialLaboral()->latestEffective()->firstOrFail()->id);
     }
 
     public function test_expediente_edits_worker_sizes_through_the_existing_security_form(): void

@@ -45,7 +45,6 @@
                 @foreach ([
                     'inicio' => 'Inicio',
                     'usuarios' => 'Usuarios',
-                    'expedientes' => 'Expedientes',
                 ] as $key => $label)
                     <button
                         type="button"
@@ -628,15 +627,22 @@
                                             </td>
 
                                             <td class="px-5 py-4">
-                                                <div class="flex items-center gap-2">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        wire:click="viewInformation({{ $user->id }})"
+                                                        class="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-bold text-red-800 hover:bg-red-100"
+                                                    >
+                                                        Ver información
+                                                    </button>
+
                                                     <button
                                                         type="button"
                                                         wire:click="edit({{ $user->id }})"
                                                         class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:border-red-200 hover:text-red-800"
                                                     >
-                                                        Editar
+                                                        Editar usuario
                                                     </button>
-
                                                 </div>
                                             </td>
                                         </tr>
@@ -658,344 +664,128 @@
                             {{ $users->links() }}
                         </div>
                     </section>
-                @endif
 
-                {{-- Expedientes --}}
-                @if ($section === 'expedientes')
-                    <div class="mb-7 flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-                        <div>
-                            <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-red-100 bg-red-50 px-3 py-1">
-                                <span class="h-2 w-2 rounded-full bg-red-800"></span>
-
-                                <span class="text-xs font-bold uppercase tracking-[0.18em] text-red-800">
-                                    Capital Humano
-                                </span>
-                            </div>
-
-                            <h1 class="text-3xl font-black tracking-tight text-slate-950">
-                                Expedientes de trabajadores
-                            </h1>
-
-                            <p class="mt-2 text-sm text-slate-600">
-                                Consulta los trabajadores registrados y abre su expediente completo.
-                            </p>
-                        </div>
-
-                        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <div class="w-full rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm sm:w-auto sm:min-w-56 sm:text-right">
-                                <p class="text-xs font-bold uppercase tracking-wider text-slate-400">
-                                    Expedientes encontrados
-                                </p>
-
-                                <p class="mt-1 text-3xl font-black text-red-900">
-                                    {{ number_format($workers->total()) }}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5">
-                        <div class="border-b border-slate-100 px-5 py-6 sm:px-7">
-                            <div class="flex items-center gap-4">
-                                <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-red-900 text-white shadow-lg shadow-red-900/20">
-                                    <svg
-                                        class="h-7 w-7"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="1.8"
-                                            d="M9 5h6m-5-2h4a2 2 0 012 2v1h2a2 2 0 012 2v12H4V8a2 2 0 012-2h2V5a2 2 0 012-2Zm-2 8h8m-8 4h5"
-                                        />
-                                    </svg>
-                                </div>
-
-                                <div>
-                                    <h2 class="text-xl font-bold text-slate-950">
-                                        Expedientes de trabajadores
-                                    </h2>
-
-                                    <p class="mt-1 text-sm text-slate-500">
-                                        Información laboral y acceso al expediente individual.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="border-b border-slate-100 bg-slate-50/60 px-5 py-5 sm:px-7">
-                            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-                                <div class="flex flex-wrap items-center gap-3">
-                                    <label
-                                        for="workerPerPage"
-                                        class="text-sm font-medium text-slate-600"
-                                    >
-                                        Mostrar
-                                    </label>
-
-                                    <select
-                                        id="workerPerPage"
-                                        wire:model.live="workerPerPage"
-                                        class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 outline-none transition focus:border-red-700 focus:ring-4 focus:ring-red-700/10"
-                                    >
-                                        <option value="10">10</option>
-                                        <option value="25">25</option>
-                                        <option value="50">50</option>
-                                        <option value="100">100</option>
-                                    </select>
-
-                                    <span class="text-sm text-slate-500">
-                                        registros
-                                    </span>
-                                </div>
-
-                                <div class="relative w-full lg:max-w-[430px]">
-                                    <svg
-                                        class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="1.8"
-                                            d="m21 21-4.3-4.3m1.3-5.7a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"
-                                        />
-                                    </svg>
-
-                                    <input
-                                        type="search"
-                                        wire:model.live.debounce.350ms="workerSearch"
-                                        placeholder="Buscar por nombre, NT, NSS, CURP u obra..."
-                                        aria-label="Buscar expedientes"
-                                        class="w-full rounded-xl border border-slate-200 bg-white py-3 pl-12 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-red-700 focus:ring-4 focus:ring-red-700/10"
-                                    >
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="overflow-x-auto">
-                            <table class="min-w-[1050px] w-full divide-y divide-slate-200 text-left">
-                                <thead class="bg-slate-50/80">
-                                    <tr class="text-xs font-bold uppercase tracking-[0.08em] text-slate-500">
-                                        <th scope="col" class="w-20 px-6 py-4">
-                                            #
-                                        </th>
-
-                                        <th scope="col" class="px-6 py-4">
-                                            Nombre
-                                        </th>
-
-                                        <th scope="col" class="px-6 py-4">
-                                            NT
-                                        </th>
-
-                                        <th scope="col" class="px-6 py-4">
-                                            NSS
-                                        </th>
-
-                                        <th scope="col" class="px-6 py-4">
-                                            Obra
-                                        </th>
-
-                                        <th scope="col" class="px-6 py-4 text-right">
-                                            Acciones
-                                        </th>
-                                    </tr>
-                                </thead>
-
-                                <tbody class="divide-y divide-slate-100 bg-white">
-                                    @forelse ($workers as $worker)
-                                        @php
-                                            $historialActual = $worker
-                                                ->historialLaboral
-                                                ->first();
-
-                                            $obraActual = $historialActual?->obra;
-
-                                            $inicial = mb_strtoupper(
-                                                mb_substr(
-                                                    $worker->nombre ?: '?',
-                                                    0,
-                                                    1
-                                                )
-                                            );
-                                        @endphp
-
-                                        <tr
-                                            wire:key="admin-worker-{{ $worker->id }}"
-                                            class="transition hover:bg-red-50/40"
-                                        >
-                                            <td class="px-6 py-4 text-sm font-medium text-slate-400">
-                                                {{ $workers->firstItem() + $loop->index }}
-                                            </td>
-
-                                            <td class="px-6 py-4">
-                                                <div class="flex items-center gap-3">
-                                                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-sm font-black text-red-800">
-                                                        {{ $inicial }}
-                                                    </div>
-
-                                                    <div class="min-w-0">
-                                                        <p class="font-semibold uppercase text-slate-900">
-                                                            {{ $worker->apellido_paterno }}
-                                                            {{ $worker->apellido_materno }}
-                                                            {{ $worker->nombre }}
-                                                        </p>
-
-                                                        <p class="mt-1 text-xs text-slate-400">
-                                                            CURP:
-                                                            {{ $worker->curp ?: 'Sin CURP' }}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </td>
-
-                                            <td class="px-6 py-4">
-                                                <span class="inline-flex rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-700">
-                                                    {{ $worker->nt ?: 'Sin NT' }}
-                                                </span>
-                                            </td>
-
-                                            <td class="px-6 py-4 text-sm font-medium text-slate-700">
-                                                {{ $worker->nss ?: 'Sin NSS' }}
-                                            </td>
-
-                                            <td class="px-6 py-4">
-                                                @if ($obraActual)
-                                                    <div>
-                                                        <p class="text-sm font-semibold text-slate-800">
-                                                            {{ $obraActual->nombre }}
-                                                        </p>
-
-                                                        @php
-                                                            $vigenciaClasses = match ($historialActual?->estado_vigencia) {
-                                                                'Activo' => 'bg-emerald-50 text-emerald-700',
-                                                                'Próximo' => 'bg-amber-50 text-amber-800',
-                                                                'Vencido' => 'bg-red-50 text-red-800',
-                                                                'Inactivo' => 'bg-slate-100 text-slate-600',
-                                                                default => 'bg-slate-100 text-slate-500',
-                                                            };
-                                                        @endphp
-                                                        <span class="mt-1 inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold {{ $vigenciaClasses }}">
-                                                            {{ $historialActual?->estado_vigencia ?? 'Sin historial' }}
-                                                        </span>
-                                                    </div>
-                                                @else
-                                                    <span class="text-sm text-slate-400">
-                                                        Sin obra asignada
-                                                    </span>
-                                                @endif
-                                            </td>
-
-                                            <td class="px-6 py-4 text-right">
-                                                @can('view', $worker)
-                                                    <a
-                                                        href="{{ route('trabajadores.expediente', $worker) }}"
-                                                        class="inline-flex items-center gap-2 rounded-xl bg-red-900 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-red-900/15 transition hover:bg-red-800 focus:outline-none focus:ring-4 focus:ring-red-700/20"
-                                                    >
-                                                        <svg
-                                                            class="h-4 w-4"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            viewBox="0 0 24 24"
-                                                            aria-hidden="true"
-                                                        >
-                                                            <path
-                                                                stroke-linecap="round"
-                                                                stroke-linejoin="round"
-                                                                stroke-width="1.8"
-                                                                d="M9 12h6m-6 4h4m-5-12h8l4 4v12H4V4h4Zm8 0v4h4"
-                                                            />
-                                                        </svg>
-
-                                                        Abrir expediente
-                                                    </a>
-                                                @else
-                                                    <span class="inline-flex rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-slate-400">
-                                                        Sin permiso
-                                                    </span>
-                                                @endcan
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td
-                                                colspan="6"
-                                                class="px-6 py-20 text-center"
-                                            >
-                                                <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-                                                    <svg
-                                                        class="h-8 w-8"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        viewBox="0 0 24 24"
-                                                        aria-hidden="true"
-                                                    >
-                                                        <path
-                                                            stroke-linecap="round"
-                                                            stroke-linejoin="round"
-                                                            stroke-width="1.7"
-                                                            d="M9 5h6m-7 4h8m-8 4h5M6 3h12a2 2 0 012 2v16H4V5a2 2 0 012-2Z"
-                                                        />
-                                                    </svg>
-                                                </div>
-
-                                                <p class="mt-5 font-semibold text-slate-700">
-                                                    No se encontraron expedientes
-                                                </p>
-
-                                                <p class="mt-2 text-sm text-slate-500">
-                                                    Cambia la búsqueda o verifica que existan trabajadores registrados.
-                                                </p>
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div class="border-t border-slate-100 bg-slate-50/50 px-5 py-5 sm:px-7">
-                            <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-6">
-                                <p class="text-sm text-slate-500">
-                                    @if ($workers->total() > 0)
-                                        Mostrando
-
-                                        <span class="font-semibold text-slate-700">
-                                            {{ $workers->firstItem() }}
-                                        </span>
-
-                                        a
-
-                                        <span class="font-semibold text-slate-700">
-                                            {{ $workers->lastItem() }}
-                                        </span>
-
-                                        de
-
-                                        <span class="font-semibold text-slate-700">
-                                            {{ number_format($workers->total()) }}
-                                        </span>
-
-                                        expedientes
-                                    @else
-                                        No hay expedientes para mostrar
-                                    @endif
-                                </p>
-
-                                @if ($workers->hasPages())
+                    @if ($viewingUser)
+                        <div
+                            class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 sm:p-6"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="user-information-title"
+                            wire:keydown.escape.window="closeInformation"
+                        >
+                            <section class="my-auto w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+                                <header class="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50 px-6 py-5 sm:px-8">
                                     <div>
-                                        {{ $workers->links() }}
+                                        <p class="text-xs font-bold uppercase tracking-[0.18em] text-red-800">
+                                            Cuenta de usuario
+                                        </p>
+
+                                        <h2
+                                            id="user-information-title"
+                                            class="mt-1 text-xl font-black text-slate-950"
+                                        >
+                                            Ver información
+                                        </h2>
                                     </div>
-                                @endif
-                            </div>
+
+                                    <button
+                                        type="button"
+                                        wire:click="closeInformation"
+                                        aria-label="Cerrar información del usuario"
+                                        class="rounded-lg p-2 text-slate-500 transition hover:bg-white hover:text-slate-900"
+                                    >
+                                        <span aria-hidden="true" class="text-xl leading-none">&times;</span>
+                                    </button>
+                                </header>
+
+                                <div class="max-h-[70vh] space-y-5 overflow-y-auto px-6 py-6 sm:px-8">
+                                    <section class="rounded-2xl border border-slate-200 bg-white p-5">
+                                        <h3 class="text-sm font-bold text-slate-900">
+                                            Datos de la cuenta
+                                        </h3>
+
+                                        <dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Nombre</dt>
+                                                <dd class="mt-1 break-words text-sm font-medium text-slate-900">{{ $viewingUser->name }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Usuario</dt>
+                                                <dd class="mt-1 break-words text-sm font-medium text-slate-900">{{ $viewingUser->usuario }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Correo electrónico</dt>
+                                                <dd class="mt-1 break-words text-sm font-medium text-slate-900">{{ $viewingUser->email }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Gerencia de acceso</dt>
+                                                <dd class="mt-1 break-words text-sm font-medium text-slate-900">{{ $viewingUser->gerencia?->nombre ?? 'Sin gerencia' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Tipo de usuario</dt>
+                                                <dd class="mt-1 break-words text-sm font-medium text-slate-900">{{ $viewingUser->tipoUsuario?->nombre ?? 'Sin tipo' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Trabajador asociado</dt>
+                                                <dd class="mt-1 break-words text-sm font-medium text-slate-900">
+                                                    @if ($viewingUser->trabajador)
+                                                        {{ trim(implode(' ', array_filter([
+                                                            $viewingUser->trabajador->nombre,
+                                                            $viewingUser->trabajador->apellido_paterno,
+                                                            $viewingUser->trabajador->apellido_materno,
+                                                        ]))) }}
+                                                    @else
+                                                        Sin trabajador asociado
+                                                    @endif
+                                                </dd>
+                                            </div>
+                                            @if ($viewingUser->trabajador?->nt)
+                                                <div>
+                                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Número de trabajador (NT)</dt>
+                                                    <dd class="mt-1 break-words text-sm font-medium text-slate-900">{{ $viewingUser->trabajador->nt }}</dd>
+                                                </div>
+                                            @endif
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Fecha de creación</dt>
+                                                <dd class="mt-1 break-words text-sm font-medium text-slate-900">{{ $viewingUser->created_at?->format('d/m/Y H:i') ?? 'No disponible' }}</dd>
+                                            </div>
+                                        </dl>
+                                    </section>
+
+                                    <section class="rounded-2xl border border-slate-200 bg-white p-5">
+                                        <h3 class="text-sm font-bold text-slate-900">
+                                            Permisos asignados
+                                        </h3>
+
+                                        @if ($viewingPermissions !== [])
+                                            <ul class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                @foreach ($viewingPermissions as $permission)
+                                                    <li class="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                                                        <span class="font-semibold text-slate-900">{{ $permission['module'] }}</span>
+                                                        <span class="text-slate-500">· {{ $permission['action'] }}</span>
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                        @else
+                                            <p class="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                                                Sin permisos asignados.
+                                            </p>
+                                        @endif
+                                    </section>
+                                </div>
+
+                                <footer class="flex justify-end border-t border-slate-100 bg-slate-50 px-6 py-4 sm:px-8">
+                                    <button
+                                        type="button"
+                                        wire:click="closeInformation"
+                                        class="rounded-xl bg-red-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-red-950"
+                                    >
+                                        Cerrar
+                                    </button>
+                                </footer>
+                            </section>
                         </div>
-                    </section>
+                    @endif
                 @endif
 
             </main>

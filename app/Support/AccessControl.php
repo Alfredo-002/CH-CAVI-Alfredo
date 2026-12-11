@@ -181,7 +181,7 @@ class AccessControl
             ], true)
             && (
                 in_array($action, ['view', 'create'], true)
-                || ! in_array($module, ['historial_laboral', 'escolaridades'], true)
+                || $module !== 'historial_laboral'
             )
         ) {
             return true;

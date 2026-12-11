@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Livewire\Nominas\Inicio;
+use App\Livewire\Trabajadores\HistorialLaboral as HistorialLaboralComponent;
 use App\Models\Contrato;
 use App\Models\Departamento;
 use App\Models\Gerencia;
+use App\Models\GerenciaTrabajador;
 use App\Models\HistorialTrabajador;
 use App\Models\Incapacidad;
 use App\Models\Obra;
@@ -131,6 +133,152 @@ class NominasTest extends TestCase
         $component->assertViewHas('terminatedWorkers', fn ($workers): bool =>
             $workers->total() === 1 && $workers->items()[0]->id === $latest->id
         );
+    }
+
+    public function test_authorized_payroll_admin_can_register_baja_for_latest_active_history_and_keep_expediente(): void
+    {
+        $worker = $this->worker([
+            'nt' => 'NT-BAJA-REG-01',
+            'nombre' => 'Persona Baja',
+            'apellido_paterno' => 'Prueba',
+            'apellido_materno' => 'Laboral',
+        ]);
+        $previousHistory = $worker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subYears(2)->toDateString(),
+            'fecha_fin' => today()->subYear()->toDateString(),
+            'activo' => false,
+        ]));
+        $organizationalManagement = GerenciaTrabajador::query()->create([
+            'nombre' => 'Gerencia organizacional de prueba',
+        ]);
+        $currentHistory = $worker->historialLaboral()->create($this->historyData([
+            'gerencia_trabajador_id' => $organizationalManagement->id,
+            'fecha_inicio' => today()->subMonths(3)->toDateString(),
+            'fecha_fin' => null,
+            'activo' => true,
+        ]));
+        $payrollAdmin = $this->user(User::TIPO_ADMINISTRADOR);
+        $this->assertFalse($payrollAdmin->can('update', $currentHistory));
+        $this->assertFalse($payrollAdmin->can('delete', $currentHistory));
+
+        $component = Livewire::actingAs($payrollAdmin)->test(Inicio::class)
+            ->call('openSection', 'bajas')
+            ->assertSee('Registrar baja')
+            ->call('openTerminationForm')
+            ->assertSee($worker->nt)
+            ->set('terminationForm.historial_id', (string) $currentHistory->id)
+            ->assertViewHas('terminationCandidates', fn ($candidates): bool =>
+                $candidates->count() === 1 && $candidates->sole()->id === $currentHistory->id
+            )
+            ->assertSee('Gerencia organizacional de prueba')
+            ->assertSee('Operaciones')
+            ->assertSee('Operador')
+            ->assertSee('Obra Norte')
+            ->assertSee('Fecha de ingreso')
+            ->set('terminationForm.fecha_baja', today()->toDateString())
+            ->call('registerTermination')
+            ->assertHasNoErrors()
+            ->assertSee('Persona Baja')
+            ->assertSee('Baja')
+            ->assertSee('Ver expediente');
+
+        $this->assertSame(1, Trabajador::query()->whereKey($worker->id)->count());
+        $this->assertSame(2, HistorialTrabajador::query()->where('trabajador_id', $worker->id)->count());
+        $this->assertSame(false, $currentHistory->fresh()->activo);
+        $this->assertSame(today()->toDateString(), $currentHistory->fresh()->fecha_fin->toDateString());
+        $this->assertSame(false, $previousHistory->fresh()->activo);
+        $this->assertSame(
+            today()->subYear()->toDateString(),
+            $previousHistory->fresh()->fecha_fin->toDateString(),
+        );
+
+        $this->actingAs($payrollAdmin)
+            ->get(route('trabajadores.expediente', [
+                'trabajador' => $worker,
+                'seccion' => 'historial-laboral',
+            ]))
+            ->assertOk()
+            ->assertSee('Fecha de baja')
+            ->assertSee(today()->format('d/m/Y'))
+            ->assertSee(today()->subYear()->format('d/m/Y'))
+            ->assertSee('Historial de movimientos laborales');
+    }
+
+    public function test_baja_rejects_date_before_movement_start_without_changing_history(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nt' => 'NT-BAJA-DATE-01']);
+        $history = $worker->historialLaboral()->firstOrFail();
+        $payrollAdmin = $this->user(User::TIPO_ADMINISTRADOR);
+
+        Livewire::actingAs($payrollAdmin)->test(Inicio::class)
+            ->call('openSection', 'bajas')
+            ->call('openTerminationForm')
+            ->set('terminationForm.historial_id', (string) $history->id)
+            ->call('registerTermination')
+            ->assertHasErrors('terminationForm.fecha_baja')
+            ->set('terminationForm.fecha_baja', $history->fecha_inicio->subDay()->toDateString())
+            ->call('registerTermination')
+            ->assertHasErrors('terminationForm.fecha_baja');
+
+        $this->assertTrue($history->fresh()->activo);
+        $this->assertNull($history->fresh()->fecha_fin);
+    }
+
+    public function test_consulta_cannot_register_a_laboral_baja(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nt' => 'NT-BAJA-CONSULTA-01']);
+        $user = $this->user(User::TIPO_CONSULTA, 'Nóminas', [
+            'trabajadores' => ['view' => true],
+            'historial_laboral' => ['view' => true],
+        ]);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'bajas')
+            ->assertDontSee('Registrar baja')
+            ->call('openTerminationForm')
+            ->assertForbidden();
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('registerTermination')
+            ->assertForbidden();
+
+        $this->assertTrue($worker->historialLaboral()->sole()->activo);
+        $this->assertNull($worker->historialLaboral()->sole()->fecha_fin);
+    }
+
+    public function test_rehire_creates_a_new_movement_without_reactivating_or_replacing_old_history(): void
+    {
+        $worker = $this->worker(['nt' => 'NT-REHIRE-KEEP-01']);
+        $oldHistory = $worker->historialLaboral()->create($this->historyData([
+            'fecha_inicio' => today()->subYears(2)->toDateString(),
+            'fecha_fin' => today()->subMonth()->toDateString(),
+            'activo' => false,
+        ]));
+        $gerenciaTrabajador = GerenciaTrabajador::query()->create([
+            'nombre' => 'Gerencia de reingreso',
+        ]);
+        $department = Departamento::query()->firstOrCreate(['nombre' => 'Operaciones']);
+        $obra = Obra::query()->firstOrCreate(['nombre' => 'Obra Norte']);
+        $puesto = Puesto::query()->firstOrCreate(['nombre' => 'Operador']);
+
+        Livewire::actingAs($this->centralAdmin())
+            ->test(HistorialLaboralComponent::class, ['trabajador' => $worker])
+            ->set('form.gerencia_trabajador_id', $gerenciaTrabajador->id)
+            ->set('form.departamento_id', $department->id)
+            ->set('form.obra_id', $obra->id)
+            ->set('form.puesto_id', $puesto->id)
+            ->set('form.fecha_inicio', today()->toDateString())
+            ->set('form.salario_base', '18000')
+            ->set('form.salario_diario', '600')
+            ->set('form.registro_patronal', 'REG-REINGRESO')
+            ->set('form.activo', true)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, Trabajador::query()->whereKey($worker->id)->count());
+        $this->assertSame(2, $worker->historialLaboral()->count());
+        $this->assertFalse($oldHistory->fresh()->activo);
+        $this->assertSame(today()->subMonth()->toDateString(), $oldHistory->fresh()->fecha_fin->toDateString());
+        $this->assertTrue($worker->historialLaboral()->where('id', '!=', $oldHistory->id)->sole()->activo);
     }
 
     public function test_expedientes_search_by_name(): void

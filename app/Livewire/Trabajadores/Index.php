@@ -136,6 +136,43 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedForm(mixed $value, ?string $key = null): void
+    {
+        if (! $this->wizardOpen || $this->editingId !== null) {
+            return;
+        }
+
+        if ($key === 'estado_civil_id' && ! $this->spouseDetailsEnabled()) {
+            $this->form['nombre_conyuge'] = '';
+            $this->form['telefono'] = '';
+            $this->resetValidation(['form.nombre_conyuge', 'form.telefono']);
+        }
+
+        if ($key === 'licencia_conducir' && ! $this->hasDrivingLicense()) {
+            $this->form['tipo_licencia'] = '';
+            $this->resetValidation('form.tipo_licencia');
+        }
+    }
+
+    public function updatedEscolaridad(mixed $value, ?string $key = null): void
+    {
+        if (
+            ! $this->wizardOpen
+            || $this->editingId !== null
+            || $key !== 'estudia'
+            || $this->currentlyStudying()
+        ) {
+            return;
+        }
+
+        $this->escolaridad['estudia_algo'] = '';
+        $this->escolaridad['becas_escolares'] = '';
+        $this->resetValidation([
+            'escolaridad.estudia_algo',
+            'escolaridad.becas_escolares',
+        ]);
+    }
+
     public function startNewWorker(): void
     {
         $this->authorize('create', Trabajador::class);
@@ -154,6 +191,8 @@ class Index extends Component
                 'El paso de registro solicitado no está disponible.'
             );
         }
+
+        $this->normalizeConditionalWizardFields();
 
         $this->validate(
             $this->rulesForStep($this->step)
@@ -239,6 +278,7 @@ class Index extends Component
         }
 
         $this->authorizeRegistrationRelations();
+        $this->normalizeConditionalWizardFields();
 
         $validated = $this->validate(
             $this->registrationRules()
@@ -659,6 +699,10 @@ class Index extends Component
                     ->orderBy('nombre')
                     ->get(),
 
+                'spouseFieldsEnabled' => $this->spouseDetailsEnabled(),
+                'licenseTypeEnabled' => $this->hasDrivingLicense(),
+                'currentStudyDetailsEnabled' => $this->currentlyStudying(),
+
                 'parentescos' => Parentesco::query()
                     ->orderBy('nombre')
                     ->get(),
@@ -722,7 +766,7 @@ class Index extends Component
 
     private function registrationRules(): array
     {
-        return array_merge(
+        $rules = array_merge(
             $this->prefixedRules(
                 (new StoreTrabajadorRequest())->rules(),
                 'form'
@@ -775,15 +819,14 @@ class Index extends Component
                 ],
             ],
         );
+
+        return array_replace($rules, $this->identificationRules());
     }
 
     private function rulesForStep(int $step): array
     {
         return match ($step) {
-            1 => $this->prefixedRules(
-                (new StoreTrabajadorRequest())->rules(),
-                'form'
-            ),
+            1 => $this->identificationRules(),
 
             2 => $this->prefixedRules(
                 (new StoreInformacionPersonalRequest())->rules(),
@@ -835,6 +878,94 @@ class Index extends Component
 
             default => [],
         };
+    }
+
+    private function identificationRules(): array
+    {
+        $rules = $this->prefixedRules(
+            (new StoreTrabajadorRequest())->rules(),
+            'form'
+        );
+
+        foreach ([
+            'nt',
+            'nombre',
+            'apellido_paterno',
+            'apellido_materno',
+            'sexo',
+            'fecha_nacimiento',
+            'curp',
+            'nss',
+            'rfc',
+            'lugar_nacimiento',
+            'tipo_sangre_id',
+        ] as $field) {
+            $key = 'form.'.$field;
+            $fieldRules = array_values(array_filter(
+                $rules[$key],
+                fn (mixed $rule): bool => $rule !== 'nullable' && $rule !== 'sometimes',
+            ));
+
+            if (! in_array('required', $fieldRules, true)) {
+                array_unshift($fieldRules, 'required');
+            }
+
+            $rules[$key] = $fieldRules;
+        }
+
+        return $rules;
+    }
+
+    private function normalizeConditionalWizardFields(): void
+    {
+        if (! $this->spouseDetailsEnabled()) {
+            $this->form['nombre_conyuge'] = '';
+            $this->form['telefono'] = '';
+        }
+
+        if (! $this->hasDrivingLicense()) {
+            $this->form['tipo_licencia'] = '';
+        }
+
+        if (! $this->currentlyStudying()) {
+            $this->escolaridad['estudia_algo'] = '';
+            $this->escolaridad['becas_escolares'] = '';
+        }
+    }
+
+    private function spouseDetailsEnabled(): bool
+    {
+        $estadoCivilId = $this->form['estado_civil_id'] ?? null;
+
+        if (! is_scalar($estadoCivilId) || ! filled($estadoCivilId)) {
+            return false;
+        }
+
+        $estadoCivil = EstadoCivil::query()
+            ->whereKey($estadoCivilId)
+            ->value('nombre');
+        $estadoCivil = mb_strtolower(trim((string) $estadoCivil));
+
+        return in_array($estadoCivil, [
+            'casado',
+            'casado(a)',
+            'casada',
+            'unión libre',
+            'union libre',
+        ], true);
+    }
+
+    private function hasDrivingLicense(): bool
+    {
+        return filter_var(
+            $this->form['licencia_conducir'] ?? false,
+            FILTER_VALIDATE_BOOLEAN,
+        );
+    }
+
+    private function currentlyStudying(): bool
+    {
+        return mb_strtolower(trim((string) ($this->escolaridad['estudia'] ?? ''))) === 'si';
     }
 
     private function editRules(): array

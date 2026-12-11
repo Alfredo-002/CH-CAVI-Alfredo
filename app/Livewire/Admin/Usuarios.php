@@ -6,6 +6,7 @@ use App\Models\Gerencia;
 use App\Models\TipoUsuarioCh;
 use App\Models\Trabajador;
 use App\Models\User;
+use App\Support\AccessControl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,10 +25,9 @@ class Usuarios extends Component
     public string $gerenciaFilter = '';
     public string $tipoFilter = '';
     public string $trabajadorFilter = '';
+    public ?int $viewingId = null;
     public bool $showForm = false;
     public ?int $editingId = null;
-    public string $workerSearch = '';
-    public int $workerPerPage = 10;
     public array $workerAutofill = [];
 
     public array $form = [
@@ -75,45 +75,26 @@ class Usuarios extends Component
         $this->resetPage();
     }
 
-    public function updatingWorkerSearch(): void
-    {
-        $this->resetPage('workersPage');
-    }
-
-    public function updatingWorkerPerPage(): void
-    {
-        $this->resetPage('workersPage');
-    }
-
     public function openSection(string $section): void
     {
         abort_unless(
-            in_array(
-                $section,
-                ['inicio', 'usuarios', 'expedientes', 'reportes'],
-                true
-            ),
+            in_array($section, ['inicio', 'usuarios', 'reportes'], true),
             404
         );
 
         $this->section = $section;
         $this->resetValidation();
         $this->resetPage();
-        $this->resetPage('workersPage');
 
         if ($section !== 'usuarios') {
             $this->showForm = false;
             $this->editingId = null;
         }
-
-        if ($section !== 'expedientes') {
-            $this->workerSearch = '';
-        }
     }
 
     public function create(): void
     {
-        $this->authorizeAdmin();
+        $this->authorize('create', User::class);
 
         $this->section = 'usuarios';
         $this->resetPage();
@@ -137,9 +118,8 @@ class Usuarios extends Component
 
     public function edit(int $userId): void
     {
-        $this->authorizeAdmin();
-
         $user = User::query()->findOrFail($userId);
+        $this->authorize('update', $user);
 
         $this->editingId = $user->id;
         $this->showForm = true;
@@ -163,6 +143,20 @@ class Usuarios extends Component
         ];
 
         $this->resetValidation();
+    }
+
+    public function viewInformation(int $userId): void
+    {
+        $user = User::query()->findOrFail($userId);
+        $this->authorize('view', $user);
+
+        $this->section = 'usuarios';
+        $this->viewingId = $user->id;
+    }
+
+    public function closeInformation(): void
+    {
+        $this->viewingId = null;
     }
 
     public function cancelForm(): void
@@ -231,7 +225,12 @@ class Usuarios extends Component
 
     public function save(): void
     {
-        $this->authorizeAdmin();
+        if ($this->editingId !== null) {
+            $user = User::query()->findOrFail($this->editingId);
+            $this->authorize('update', $user);
+        } else {
+            $this->authorize('create', User::class);
+        }
 
         $validated = $this->validate($this->rules());
         $form = $validated['form'] ?? $validated;
@@ -386,6 +385,7 @@ class Usuarios extends Component
     public function render()
     {
         $this->authorizeAdmin();
+        $this->authorize('viewAny', User::class);
 
         /*
         |--------------------------------------------------------------------------
@@ -466,68 +466,6 @@ class Usuarios extends Component
 
         /*
         |--------------------------------------------------------------------------
-        | Expedientes
-        |--------------------------------------------------------------------------
-        |
-        | Se carga primero el historial laboral más reciente para mostrar
-        | su estado de vigencia calculado sin modificar el dato almacenado.
-        |
-        */
-
-        $workersQuery = Trabajador::query()
-            ->with([
-                'historialLaboral' => function ($query): void {
-                    $query
-                        ->with('obra')
-                        ->orderByDesc('fecha_inicio')
-                        ->orderByDesc('id');
-                },
-            ])
-            ->when(
-                filled($this->workerSearch),
-                function (Builder $query): void {
-                    $term = '%' . trim($this->workerSearch) . '%';
-
-                    $query->where(
-                        function (Builder $workerQuery) use ($term): void {
-                            $workerQuery
-                                ->where('nt', 'like', $term)
-                                ->orWhere('nombre', 'like', $term)
-                                ->orWhere(
-                                    'apellido_paterno',
-                                    'like',
-                                    $term
-                                )
-                                ->orWhere(
-                                    'apellido_materno',
-                                    'like',
-                                    $term
-                                )
-                                ->orWhere('nss', 'like', $term)
-                                ->orWhere('curp', 'like', $term)
-                                ->orWhereHas(
-                                    'historialLaboral.obra',
-                                    function (
-                                        Builder $obraQuery
-                                    ) use ($term): void {
-                                        $obraQuery->where(
-                                            'nombre',
-                                            'like',
-                                            $term
-                                        );
-                                    }
-                                );
-                        }
-                    );
-                }
-            )
-            ->orderBy('apellido_paterno')
-            ->orderBy('apellido_materno')
-            ->orderBy('nombre')
-            ->orderBy('id');
-
-        /*
-        |--------------------------------------------------------------------------
         | Trabajadores disponibles para asociar a una cuenta
         |--------------------------------------------------------------------------
         */
@@ -560,13 +498,6 @@ class Usuarios extends Component
         |--------------------------------------------------------------------------
         */
 
-        $workerPerPage = in_array(
-            $this->workerPerPage,
-            [10, 25, 50, 100],
-            true
-        )
-            ? $this->workerPerPage
-            : 10;
         $tiposUsuario = TipoUsuarioCh::query()
             ->whereIn('nombre', [User::TIPO_ADMINISTRADOR, User::TIPO_CONSULTA])
             ->orderBy('nombre')
@@ -583,8 +514,35 @@ class Usuarios extends Component
             }
         }
 
+        $viewingUser = $this->viewingId !== null
+            ? User::query()
+                ->with(['trabajador', 'gerencia', 'tipoUsuario', 'permissions'])
+                ->findOrFail($this->viewingId)
+            : null;
+
+        if ($viewingUser !== null) {
+            $this->authorize('view', $viewingUser);
+        }
+
+        $viewingPermissions = [];
+
+        if ($viewingUser !== null) {
+            foreach (AccessControl::MODULES as $module => $moduleLabel) {
+                foreach (AccessControl::ACTIONS as $action => $actionLabel) {
+                    if ($viewingUser->canAccess($module, $action)) {
+                        $viewingPermissions[] = [
+                            'module' => $moduleLabel,
+                            'action' => $actionLabel,
+                        ];
+                    }
+                }
+            }
+        }
+
         return view('livewire.admin.usuarios', [
             'users' => $users,
+            'viewingUser' => $viewingUser,
+            'viewingPermissions' => $viewingPermissions,
 
             'gerencias' => Gerencia::query()
                 ->orderBy('nombre')
@@ -597,12 +555,6 @@ class Usuarios extends Component
                 ->get(),
 
             'availableWorkers' => $availableWorkers,
-
-            'workers' => $workersQuery->paginate(
-                $workerPerPage,
-                ['*'],
-                'workersPage'
-            ),
 
             'totalUsers' => User::query()->count(),
 

@@ -174,13 +174,14 @@
 
                         <div>
                             <label for="apellido_materno" class="field-label">
-                                Apellido materno
+                                Apellido materno *
                             </label>
 
                             <input
                                 id="apellido_materno"
                                 wire:model="form.apellido_materno"
                                 maxlength="100"
+                                required
                                 class="form-input"
                             >
 
@@ -249,13 +250,14 @@
 
                         <div>
                             <label for="nss" class="field-label">
-                                NSS
+                                NSS *
                             </label>
 
                             <input
                                 id="nss"
                                 wire:model="form.nss"
                                 maxlength="20"
+                                required
                                 class="form-input"
                             >
 
@@ -266,13 +268,14 @@
 
                         <div>
                             <label for="rfc" class="field-label">
-                                RFC
+                                RFC *
                             </label>
 
                             <input
                                 id="rfc"
                                 wire:model="form.rfc"
                                 maxlength="13"
+                                required
                                 class="form-input uppercase"
                             >
 
@@ -348,7 +351,7 @@
 
                             <select
                                 id="estado_civil_id"
-                                wire:model="form.estado_civil_id"
+                                wire:model.live="form.estado_civil_id"
                                 required
                                 class="form-input"
                             >
@@ -375,7 +378,8 @@
                                 id="nombre_conyuge"
                                 wire:model="form.nombre_conyuge"
                                 maxlength="100"
-                                class="form-input"
+                                class="form-input disabled:cursor-not-allowed disabled:opacity-60"
+                                @disabled(! $spouseFieldsEnabled)
                             >
 
                             @error('form.nombre_conyuge')
@@ -409,7 +413,8 @@
                                 id="telefono"
                                 wire:model="form.telefono"
                                 maxlength="20"
-                                class="form-input"
+                                class="form-input disabled:cursor-not-allowed disabled:opacity-60"
+                                @disabled(! $spouseFieldsEnabled)
                             >
 
                             @error('form.telefono')
@@ -439,7 +444,7 @@
                             <input
                                 id="licencia_conducir"
                                 type="checkbox"
-                                wire:model="form.licencia_conducir"
+                                wire:model.live="form.licencia_conducir"
                                 class="rounded border-slate-300 text-red-900 focus:ring-red-900"
                             >
 
@@ -460,7 +465,8 @@
                                 id="tipo_licencia"
                                 wire:model="form.tipo_licencia"
                                 maxlength="50"
-                                class="form-input"
+                                class="form-input disabled:cursor-not-allowed disabled:opacity-60"
+                                @disabled(! $licenseTypeEnabled)
                             >
 
                             @error('form.tipo_licencia')
@@ -735,7 +741,7 @@
 
                             <select
                                 id="estudia"
-                                wire:model="escolaridad.estudia"
+                                wire:model.live="escolaridad.estudia"
                                 required
                                 class="form-input"
                             >
@@ -758,7 +764,8 @@
                                 id="estudia_algo"
                                 wire:model="escolaridad.estudia_algo"
                                 maxlength="50"
-                                class="form-input"
+                                class="form-input disabled:cursor-not-allowed disabled:opacity-60"
+                                @disabled(! $currentStudyDetailsEnabled)
                             >
 
                             @error('escolaridad.estudia_algo')
@@ -775,7 +782,8 @@
                                 id="becas_escolares"
                                 wire:model="escolaridad.becas_escolares"
                                 maxlength="100"
-                                class="form-input"
+                                class="form-input disabled:cursor-not-allowed disabled:opacity-60"
+                                @disabled(! $currentStudyDetailsEnabled)
                             >
 
                             @error('escolaridad.becas_escolares')

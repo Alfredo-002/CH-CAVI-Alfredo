@@ -80,6 +80,21 @@ class SistemasInventarioTest extends TestCase
             'apellido_materno' => 'García',
         ]);
 
+        // El trabajador debe tener historial laboral vigente para poder recibir equipo.
+        HistorialTrabajador::query()->create([
+            'trabajador_id'    => $trabajador->id,
+            'departamento_id'  => Departamento::query()->firstOrCreate(['nombre' => 'Sistemas Dept'])->id,
+            'obra_id'          => $obra->id,
+            'puesto_id'        => Puesto::query()->firstOrCreate(['nombre' => 'Técnico'])->id,
+            'gerencia_id'      => Gerencia::query()->firstOrCreate(['nombre' => 'Sistemas'])->id,
+            'fecha_inicio'     => today()->subMonth()->toDateString(),
+            'fecha_fin'        => null,
+            'salario_base'     => '18000.00',
+            'salario_diario'   => '600.00',
+            'registro_patronal' => 'REG-SYS-FOTO',
+            'activo'           => true,
+        ]);
+
         $this->equipmentForm($admin, $obra)
             ->assertDontSee('wire:model="funcionalidad"', false)
             ->assertDontSee('wire:model="estatus"', false)

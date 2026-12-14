@@ -315,6 +315,8 @@ class PsicologiaTrabajadorExpedienteTest extends TestCase
             'curp' => 'ABCD920101HCHRRR01',
         ]);
 
+        $this->createPsychologyHistory($worker, today()->subMonth()->toDateString(), null, 'Psicóloga');
+
         $this->assertTrue($user->can('view', $worker));
         $this->assertFalse($user->can('update', $worker));
 
@@ -446,6 +448,7 @@ class PsicologiaTrabajadorExpedienteTest extends TestCase
             'psicologias' => ['view' => true, 'create' => true, 'update' => true],
         ], User::TIPO_ADMINISTRADOR);
         $worker = Trabajador::factory()->create();
+        $this->createPsychologyHistory($worker, today()->subMonth()->toDateString(), null, 'Técnico Laboral');
         $descriptiveFields = [
             'inteligencia',
             'niveles_da',

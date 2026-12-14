@@ -154,14 +154,14 @@ class ReportesService
             'columns' => ['Número de trabajador', 'Nombre completo', 'Equipo', 'Fecha de asignación', 'Fecha de baja'],
         ],
         'sistemas.fallas' => [
-            'title' => 'Registro de fallas',
+            'title' => 'Historial de fallas',
             'gerencia' => 'Sistemas',
             'permissions' => [FallaEquipoElectronico::class, EquipoElectronico::class],
             'date_column' => 'fallas_equipo_electronico.fecha',
             'date_mode' => 'range',
             'date_required' => false,
             'catalog_filter' => null,
-            'columns' => ['Fecha', 'Falla', 'Equipo', 'Número de serie'],
+            'columns' => ['Fecha falla', 'Fecha solución', 'Falla', 'Solución aplicada', 'Equipo', 'Número de serie'],
         ],
         'sistemas.robo-extravio' => [
             'title' => 'Robo y extravío',
@@ -693,13 +693,16 @@ class ReportesService
     {
         $query = FallaEquipoElectronico::query()
             ->with('equipoElectronico')
-            ->orderByDesc('fecha')
+            ->solucionada()
+            ->orderByDesc('fecha_solucion')
             ->orderByDesc('id');
         $this->applyDateRange($query, 'fallas_equipo_electronico.fecha', $filters);
 
         return $query->get()->map(fn (FallaEquipoElectronico $failure): array => [
             $this->dateLabel($failure->fecha),
+            $this->dateLabel($failure->fecha_solucion),
             $failure->falla,
+            $failure->solucion ?? '',
             trim(implode(' ', array_filter([
                 $failure->equipoElectronico?->tipo_dispositivo,
                 $failure->equipoElectronico?->marca,

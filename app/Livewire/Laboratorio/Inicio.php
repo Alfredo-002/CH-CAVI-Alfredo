@@ -3,12 +3,15 @@
 namespace App\Livewire\Laboratorio;
 
 use App\Models\Clinico;
+use App\Models\HistorialTrabajador;
 use App\Models\Incapacidad;
 use App\Models\TipoSangre;
 use App\Models\Trabajador;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -178,6 +181,21 @@ class Inicio extends Component
             abort_unless((int) $validated['trabajador_id'] === $this->returnToExpedienteWorkerId, 404);
         }
 
+        // Para nuevas evaluaciones, verificar que el trabajador esté laboralmente vigente.
+        if ($this->editingEvaluationId === null) {
+            $estaVigente = HistorialTrabajador::query()
+                ->where('trabajador_id', $validated['trabajador_id'])
+                ->latestEffective()
+                ->vigente()
+                ->exists();
+
+            if (! $estaVigente) {
+                throw ValidationException::withMessages([
+                    'evaluationForm.trabajador_id' => 'No se puede registrar una evaluación a un trabajador dado de baja.',
+                ]);
+            }
+        }
+
         $evaluation->fill($validated)->save();
         $this->showEvaluationForm = false;
         $this->editingEvaluationId = null;
@@ -225,6 +243,7 @@ class Inicio extends Component
             'evaluationWorkers' => $this->showEvaluationForm && $canViewWorkers
                 ? Trabajador::query()
                     ->select(['id', 'nt', 'nombre', 'apellido_paterno', 'apellido_materno'])
+                    ->whereIn('id', $this->eligibleWorkerIdsQuery())
                     ->orderBy('apellido_paterno')
                     ->orderBy('nombre')
                     ->get()
@@ -340,6 +359,44 @@ class Inicio extends Component
     {
         $this->resetPage('workersPage');
         $this->resetPage('evaluationsPage');
+    }
+
+    /**
+     * Devuelve los IDs de trabajadores con historial laboral vigente
+     * según el movimiento más reciente (latestEffective + vigente).
+     */
+    private function eligibleWorkerIdsQuery(): Builder
+    {
+        $today = today()->toDateString();
+
+        return HistorialTrabajador::query()
+            ->select('trabajador_id')
+            ->whereDate('fecha_inicio', '<=', $today)
+            ->whereNotExists(function (QueryBuilder $newer) use ($today): void {
+                $newer->selectRaw('1')
+                    ->from('historial_trabajadores as newer')
+                    ->whereColumn('newer.trabajador_id', 'historial_trabajadores.trabajador_id')
+                    ->whereNull('newer.deleted_at')
+                    ->whereDate('newer.fecha_inicio', '<=', $today)
+                    ->where(function (QueryBuilder $dateComparison): void {
+                        $dateComparison->whereColumn(
+                            'newer.fecha_inicio',
+                            '>',
+                            'historial_trabajadores.fecha_inicio',
+                        )->orWhere(function (QueryBuilder $sameDate): void {
+                            $sameDate->whereColumn(
+                                'newer.fecha_inicio',
+                                '=',
+                                'historial_trabajadores.fecha_inicio',
+                            )->whereColumn(
+                                'newer.id',
+                                '>',
+                                'historial_trabajadores.id',
+                            );
+                        });
+                    });
+            })
+            ->vigente();
     }
 
     private function emptyEvaluationForm(): array

@@ -126,7 +126,7 @@ class LaboratorioTest extends TestCase
 
     public function test_clinical_evaluations_are_created_with_real_clinico_fields(): void
     {
-        $worker = $this->worker();
+        $worker = $this->workerWithActiveHistory();
         $user = $this->userWithPermissions([
             'trabajadores' => ['view' => true],
             'clinicos' => ['view' => true, 'create' => true],
@@ -451,6 +451,26 @@ class LaboratorioTest extends TestCase
     private function worker(array $attributes = []): Trabajador
     {
         return Trabajador::factory()->create($attributes);
+    }
+
+    private function workerWithActiveHistory(array $attributes = []): Trabajador
+    {
+        $worker = $this->worker($attributes);
+        $worker->historialLaboral()->create([
+            'departamento_id'   => Departamento::query()->firstOrCreate(['nombre' => 'Operaciones'])->id,
+            'obra_id'           => Obra::query()->firstOrCreate(['nombre' => 'Obra Norte'])->id,
+            'puesto_id'         => Puesto::query()->firstOrCreate(['nombre' => 'Operador'])->id,
+            'gerencia_id'       => Gerencia::query()->firstOrCreate(['nombre' => 'Laboratorio'])->id,
+            'fecha_inicio'      => today()->subMonth()->toDateString(),
+            'fecha_fin'         => null,
+            'salario_base'      => '18000.00',
+            'salario_diario'    => '600.00',
+            'registro_patronal' => 'REG-LAB-001',
+            'activo'            => true,
+            'correo_laboral'    => null,
+        ]);
+
+        return $worker;
     }
 
     private function evaluationData(Trabajador $worker, array $overrides = []): array

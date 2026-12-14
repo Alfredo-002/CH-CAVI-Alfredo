@@ -369,6 +369,43 @@
 
                 @endcan
 
+                {{-- Historial de fallas --}}
+                @can('viewAny', App\Models\FallaEquipoElectronico::class)
+
+                    <button
+                        type="button"
+                        wire:click="openSection('historial-fallas')"
+                        class="{{ $section === 'historial-fallas'
+                            ? 'flex w-full items-center gap-3 rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                            : 'group flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
+                    >
+
+                        <span
+                            class="flex h-8 w-8 items-center justify-center rounded-lg
+                            {{ $section === 'historial-fallas' ? 'bg-white/10' : 'bg-slate-100' }}"
+                        >
+                            <svg
+                                class="h-4 w-4"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    stroke-width="1.8"
+                                    d="M9 12h6m-6 4h6m-6-8h6M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"
+                                />
+                            </svg>
+                        </span>
+
+                        Historial de fallas
+
+                    </button>
+
+                @endcan
+
             </nav>
 
 
@@ -1122,6 +1159,9 @@
                             <h1 class="mt-2 text-3xl font-black text-slate-950">
                                 Registro de fallas
                             </h1>
+                            <p class="mt-1 text-sm text-slate-500">
+                                Fallas pendientes de resolución.
+                            </p>
                         </div>
 
 
@@ -1244,7 +1284,7 @@
                         @endcan
 
 
-                        {{-- Tabla de fallas --}}
+                        {{-- Tabla de fallas pendientes --}}
                         <div
                             class="overflow-hidden rounded-3xl
                                    border border-slate-200
@@ -1295,27 +1335,95 @@
                                             </td>
 
                                             <td class="px-6 py-4">
+                                                <div class="flex flex-wrap gap-2">
 
-                                                @can('delete', $registro)
+                                                    {{-- Marcar como solucionada --}}
+                                                    @can('update', $registro)
+                                                        <button
+                                                            type="button"
+                                                            wire:click="beginResolveFalla({{ $registro->id }})"
+                                                            class="rounded-lg bg-emerald-50
+                                                                   px-3 py-2
+                                                                   text-xs font-bold
+                                                                   text-emerald-800
+                                                                   hover:bg-emerald-100"
+                                                        >
+                                                            Marcar solucionada
+                                                        </button>
+                                                    @endcan
 
-                                                    <button
-                                                        type="button"
-                                                        wire:click="deleteFalla({{ $registro->id }})"
-                                                        wire:confirm="¿Eliminar este registro de falla?"
-                                                        class="rounded-lg bg-red-50
-                                                               px-3 py-2
-                                                               text-xs font-bold
-                                                               text-red-800
-                                                               hover:bg-red-100"
-                                                    >
-                                                        Eliminar
-                                                    </button>
+                                                    @can('delete', $registro)
+                                                        <button
+                                                            type="button"
+                                                            wire:click="deleteFalla({{ $registro->id }})"
+                                                            wire:confirm="¿Eliminar este registro de falla?"
+                                                            class="rounded-lg bg-red-50
+                                                                   px-3 py-2
+                                                                   text-xs font-bold
+                                                                   text-red-800
+                                                                   hover:bg-red-100"
+                                                        >
+                                                            Eliminar
+                                                        </button>
+                                                    @endcan
 
-                                                @endcan
-
+                                                </div>
                                             </td>
 
                                         </tr>
+
+                                        {{-- Formulario inline de resolución --}}
+                                        @if ($resolvingFallaId === $registro->id)
+                                            <tr wire:key="resolve-falla-{{ $registro->id }}">
+                                                <td colspan="5" class="bg-emerald-50 px-6 py-5">
+                                                    <p class="mb-4 text-sm font-bold text-emerald-900">
+                                                        Registrar solución aplicada
+                                                    </p>
+                                                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                                        <label>
+                                                            <span class="text-xs font-semibold uppercase text-slate-600">Fecha de solución</span>
+                                                            <input
+                                                                type="date"
+                                                                wire:model="falla_fecha_solucion"
+                                                                class="form-input mt-1 w-full"
+                                                                min="{{ $registro->fecha?->format('Y-m-d') }}"
+                                                            >
+                                                            @error('falla_fecha_solucion')
+                                                                <span class="field-error">{{ $message }}</span>
+                                                            @enderror
+                                                        </label>
+                                                        <label class="sm:col-span-1">
+                                                            <span class="text-xs font-semibold uppercase text-slate-600">Solución aplicada</span>
+                                                            <textarea
+                                                                wire:model="falla_solucion"
+                                                                rows="2"
+                                                                class="form-input mt-1 w-full"
+                                                                placeholder="Describe la acción correctiva…"
+                                                            ></textarea>
+                                                            @error('falla_solucion')
+                                                                <span class="field-error">{{ $message }}</span>
+                                                            @enderror
+                                                        </label>
+                                                    </div>
+                                                    <div class="mt-4 flex gap-3">
+                                                        <button
+                                                            type="button"
+                                                            wire:click="resolveFalla"
+                                                            class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                                                        >
+                                                            Confirmar solución
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            wire:click="cancelResolveFalla"
+                                                            class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                                                        >
+                                                            Cancelar
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endif
 
                                     @empty
 
@@ -1325,7 +1433,7 @@
                                                 class="px-6 py-12 text-center
                                                        text-sm text-slate-500"
                                             >
-                                                No hay fallas registradas.
+                                                No hay fallas pendientes.
                                             </td>
                                         </tr>
 
@@ -1345,6 +1453,168 @@
                             @endif
 
                         </div>
+
+                    </section>
+
+                @endif
+
+
+                {{-- ================================================= --}}
+                {{-- HISTORIAL DE FALLAS                               --}}
+                {{-- ================================================= --}}
+
+                @if ($section === 'historial-fallas')
+
+                    <section>
+
+                        <div class="mb-7">
+                            <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">
+                                Incidencias
+                            </p>
+                            <h1 class="mt-2 text-3xl font-black text-slate-950">
+                                Historial de fallas
+                            </h1>
+                            <p class="mt-1 text-sm text-slate-500">
+                                Fallas resueltas. Solo lectura.
+                            </p>
+                        </div>
+
+                        {{-- Búsqueda --}}
+                        <div class="mb-6">
+                            <input
+                                type="search"
+                                wire:model.live.debounce.300ms="search"
+                                placeholder="Buscar por equipo, marca, modelo, número de serie…"
+                                class="form-input w-full max-w-lg"
+                            >
+                        </div>
+
+                        {{-- Tarjetas --}}
+                        <div class="space-y-4">
+
+                            @forelse ($historialFallas as $registro)
+
+                                @php
+                                    $trabajadorAsignado = $registro->equipoElectronico
+                                        ?->asignaciones
+                                        ->first(fn ($a) => $a->fecha_baja === null)
+                                        ?->trabajador;
+                                @endphp
+
+                                <article
+                                    wire:key="hfalla-{{ $registro->id }}"
+                                    class="rounded-2xl border border-slate-200 bg-white shadow-sm"
+                                >
+                                    {{-- Encabezado de la tarjeta --}}
+                                    <header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                                        <div class="min-w-0">
+                                            <p class="text-base font-bold text-slate-900 leading-snug">
+                                                {{ $registro->equipoElectronico?->tipo_dispositivo }}
+                                                <span class="text-slate-400">·</span>
+                                                {{ $registro->equipoElectronico?->marca }}
+                                                {{ $registro->equipoElectronico?->modelo }}
+                                            </p>
+                                            <p class="mt-0.5 font-mono text-xs text-slate-500">
+                                                {{ $registro->equipoElectronico?->no_serie ?? 'Sin número de serie' }}
+                                            </p>
+                                        </div>
+                                        <span class="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                            Solucionada
+                                        </span>
+                                    </header>
+
+                                    {{-- Cuerpo en dos columnas --}}
+                                    <div class="grid grid-cols-1 gap-6 px-6 py-5 sm:grid-cols-2">
+
+                                        {{-- Columna izquierda: datos de la falla --}}
+                                        <div class="space-y-4">
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                                    Tipo de falla
+                                                </dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-900">
+                                                    {{ $registro->falla }}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                                    Descripción
+                                                </dt>
+                                                <dd class="mt-1 text-sm leading-relaxed text-slate-700 whitespace-pre-line">
+                                                    {{ $registro->descripcion }}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                                    Fecha de falla
+                                                </dt>
+                                                <dd class="mt-1 text-sm text-slate-700">
+                                                    {{ $registro->fecha?->format('d/m/Y') ?? '—' }}
+                                                </dd>
+                                            </div>
+                                        </div>
+
+                                        {{-- Columna derecha: resolución y asignación --}}
+                                        <div class="space-y-4 sm:border-l sm:border-slate-100 sm:pl-6">
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                                    Solución aplicada
+                                                </dt>
+                                                <dd class="mt-1 text-sm leading-relaxed text-slate-700 whitespace-pre-line">
+                                                    {{ $registro->solucion ?? '—' }}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                                    Fecha de solución
+                                                </dt>
+                                                <dd class="mt-1 text-sm font-semibold text-emerald-700">
+                                                    {{ $registro->fecha_solucion?->format('d/m/Y') ?? '—' }}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                                    Trabajador asignado
+                                                </dt>
+                                                <dd class="mt-1 text-sm text-slate-700">
+                                                    @if ($trabajadorAsignado)
+                                                        <span class="font-semibold text-slate-900">
+                                                            {{ $trabajadorAsignado->nombre }}
+                                                            {{ $trabajadorAsignado->apellido_paterno }}
+                                                            {{ $trabajadorAsignado->apellido_materno }}
+                                                        </span>
+                                                        @if ($trabajadorAsignado->nt)
+                                                            <span class="ml-1 text-xs text-slate-400">
+                                                                · NT {{ $trabajadorAsignado->nt }}
+                                                            </span>
+                                                        @endif
+                                                    @else
+                                                        <span class="text-slate-400">Sin asignar</span>
+                                                    @endif
+                                                </dd>
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                </article>
+
+                            @empty
+
+                                <p class="rounded-2xl border border-dashed border-slate-200 px-6 py-12 text-center text-sm text-slate-500">
+                                    No hay fallas solucionadas en el historial.
+                                </p>
+
+                            @endforelse
+
+                        </div>
+
+                        {{-- Paginación --}}
+                        @if ($historialFallas->hasPages())
+                            <div class="mt-6">
+                                {{ $historialFallas->links() }}
+                            </div>
+                        @endif
 
                     </section>
 
@@ -1819,6 +2089,7 @@
                                                 default => $equipo->act_ina,
                                             };
                                             $estadoIncidencia = $equipo->incidenciaPatrimonialEstado;
+                                            $tieneFallaPendiente = isset($equiposConFallaPendiente[$equipo->id]);
                                         @endphp
 
 
@@ -1892,6 +2163,11 @@
                                                     >
                                                         {{ $estadoIncidencia }}
                                                     </span>
+                                                    @if ($tieneFallaPendiente)
+                                                        <span class="ml-1 rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">
+                                                            Con falla
+                                                        </span>
+                                                    @endif
                                                 </td>
 
 
@@ -2029,143 +2305,260 @@
                 @endif
 
                 @if ($detalleEquipo)
+                    {{-- ============================================================
+                         MODAL: VER DETALLES — FICHA TÉCNICA DE EQUIPO
+                         Backdrop: cierra al hacer clic fuera del panel.
+                         El panel tiene max-h-[90vh] con scroll propio; el encabezado
+                         queda sticky para que el botón Cerrar siempre sea accesible.
+                    ================================================================= --}}
                     <div
-                        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+                        class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 pt-8 backdrop-blur-sm sm:items-center sm:pt-4"
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="detalle-equipo-titulo"
                         wire:click.self="closeEquipoDetails"
                     >
-                        <section class="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
-                            <header class="sticky top-0 z-10 flex items-start justify-between gap-6 border-b border-slate-100 bg-white/95 px-7 py-6 backdrop-blur">
-                                <div>
+                        <section class="w-full max-w-5xl rounded-3xl border border-slate-200 bg-white shadow-2xl">
+
+                            {{-- ── ENCABEZADO STICKY ── --}}
+                            <header class="sticky top-0 z-10 flex items-start justify-between gap-4 rounded-t-3xl border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur sm:px-8 sm:py-6">
+                                <div class="min-w-0">
                                     <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">
                                         Inventario · Equipo #{{ $detalleEquipo->id }}
                                     </p>
-                                    <h2 id="detalle-equipo-titulo" class="mt-2 text-2xl font-black text-slate-950">
-                                        {{ $detalleEquipo->tipo_dispositivo }} · {{ $detalleEquipo->marca }} {{ $detalleEquipo->modelo }}
+                                    <h2 id="detalle-equipo-titulo" class="mt-1.5 truncate text-xl font-black text-slate-950 sm:text-2xl">
+                                        {{ $detalleEquipo->tipo_dispositivo }}
+                                        <span class="font-semibold text-slate-500">·</span>
+                                        {{ $detalleEquipo->marca }} {{ $detalleEquipo->modelo }}
                                     </h2>
                                 </div>
                                 <button
                                     type="button"
                                     wire:click="closeEquipoDetails"
                                     aria-label="Cerrar detalles"
-                                    class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                                    class="shrink-0 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
                                 >
                                     Cerrar
                                 </button>
                             </header>
 
-                            <div class="grid gap-8 p-7 lg:grid-cols-[240px,1fr]">
-                                <div class="lg:sticky lg:top-24 lg:self-start">
+                            {{-- ── CUERPO: FOTO (izq.) + DATOS (der.) ── --}}
+                            @php
+                                $detalleEstadoEquipo = match (mb_strtolower((string) $detalleEquipo->act_ina)) {
+                                    'activo'   => 'Activo',
+                                    'inactivo' => 'Inactivo',
+                                    default    => $detalleEquipo->act_ina ?? 'No registrado',
+                                };
+                                $detalleEsActivo   = mb_strtolower((string) $detalleEquipo->act_ina) === 'activo';
+                                $detalleIncidencia = $detalleEquipo->incidenciaPatrimonialEstado;
+                                $detalleIncidenciaClase = match (true) {
+                                    in_array($detalleIncidencia, ['Robado', 'Extraviado'], true)  => 'bg-red-50 text-red-800 ring-red-200',
+                                    $detalleIncidencia === 'Registro legado por revisar'          => 'bg-amber-50 text-amber-800 ring-amber-200',
+                                    default                                                       => 'bg-slate-100 text-slate-600 ring-slate-200',
+                                };
+                                $asignacionActual = $detalleEquipo->asignaciones
+                                    ->first(fn ($a) => $a->fecha_baja === null);
+                            @endphp
+
+                            <div class="flex flex-col gap-0 md:flex-row">
+
+                                {{-- ── COLUMNA IZQUIERDA: FOTOGRAFÍA (35 %) ── --}}
+                                <div class="flex shrink-0 flex-col items-center border-b border-slate-100 bg-slate-50 p-6 md:w-[35%] md:max-w-xs md:items-start md:rounded-bl-3xl md:border-b-0 md:border-r md:p-7">
+
+                                    {{-- Foto: tamaño acotado, sin recorte --}}
                                     @if ($detalleFotoUrl)
-                                        <img
-                                            src="{{ $detalleFotoUrl }}"
-                                            alt="Fotografía de {{ $detalleEquipo->tipo_dispositivo }}"
-                                            class="aspect-square w-full rounded-2xl border border-slate-200 object-cover"
-                                        >
+                                        <div class="w-full max-w-[280px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:max-w-full">
+                                            <img
+                                                src="{{ $detalleFotoUrl }}"
+                                                alt="Fotografía de {{ $detalleEquipo->tipo_dispositivo }}"
+                                                class="max-h-[260px] w-full object-contain p-2 sm:max-h-[300px] md:max-h-[260px]"
+                                            >
+                                        </div>
                                     @else
-                                        <div class="flex aspect-square items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 text-center text-sm font-semibold text-slate-400">
+                                        <div class="flex h-[180px] w-full max-w-[280px] items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-4 text-center text-sm font-semibold text-slate-400 md:max-w-full md:h-[200px]">
                                             Sin fotografía
                                         </div>
                                     @endif
+
+                                    {{-- Badges de estado bajo la foto --}}
+                                    <div class="mt-5 flex flex-wrap gap-2">
+                                        <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 {{ $detalleEsActivo ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-600 ring-slate-200' }}">
+                                            <span class="h-1.5 w-1.5 rounded-full {{ $detalleEsActivo ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
+                                            {{ $detalleEstadoEquipo }}
+                                        </span>
+                                        <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 {{ $detalleIncidenciaClase }}">
+                                            {{ $detalleIncidencia }}
+                                        </span>
+                                    </div>
+
+                                    {{-- Asignación actual destacada --}}
+                                    <div class="mt-5 w-full rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
+                                        <p class="text-xs font-bold uppercase tracking-wider text-red-900">
+                                            Asignación actual
+                                        </p>
+                                        @if ($asignacionActual?->trabajador)
+                                            <p class="mt-2 font-semibold text-slate-800">
+                                                {{ $asignacionActual->trabajador->nombre }}
+                                                {{ $asignacionActual->trabajador->apellido_paterno }}
+                                                {{ $asignacionActual->trabajador->apellido_materno }}
+                                            </p>
+                                            @if ($asignacionActual->trabajador->nt)
+                                                <p class="mt-0.5 text-xs text-slate-500">
+                                                    NT: {{ $asignacionActual->trabajador->nt }}
+                                                </p>
+                                            @endif
+                                            <p class="mt-1 text-xs text-slate-500">
+                                                Desde: {{ $asignacionActual->fecha_alta?->format('d/m/Y') ?? 'No registrado' }}
+                                            </p>
+                                        @else
+                                            <p class="mt-2 text-slate-500">Sin asignar</p>
+                                        @endif
+                                    </div>
                                 </div>
 
-                                <div class="space-y-8">
-                                    @php
-                                        $detalleEstadoEquipo = match (mb_strtolower($detalleEquipo->act_ina)) {
-                                            'activo' => 'Activo',
-                                            'inactivo' => 'Inactivo',
-                                            default => $detalleEquipo->act_ina,
-                                        };
-                                    @endphp
+                                {{-- ── COLUMNA DERECHA: INFORMACIÓN (65 %) ── --}}
+                                <div class="flex-1 space-y-6 overflow-y-auto p-6 sm:p-7 md:max-h-[calc(90vh-80px)]">
 
+                                    {{-- SECCIÓN 1: IDENTIFICACIÓN --}}
                                     <section class="rounded-2xl border border-slate-100 bg-slate-50 p-5">
-                                        <h3 class="text-xs font-bold uppercase tracking-wider text-red-900">
-                                            Identificación del equipo
+                                        <h3 class="mb-4 text-xs font-bold uppercase tracking-wider text-red-900">
+                                            Identificación
                                         </h3>
-                                        <dl class="mt-4 grid gap-4 sm:grid-cols-2">
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Tipo de dispositivo</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->tipo_dispositivo }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Marca</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->marca }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Modelo</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->modelo }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Número de serie</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->no_serie }}</dd></div>
+                                        <dl class="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                                             <div>
-                                                <dt class="text-xs font-semibold uppercase text-slate-400">Estado administrativo</dt>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tipo</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->tipo_dispositivo ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Marca</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->marca ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Modelo</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->modelo ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div class="col-span-2 lg:col-span-3">
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Número de serie</dt>
+                                                <dd class="mt-1 break-all font-mono text-sm font-semibold text-slate-800">{{ $detalleEquipo->no_serie ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div class="col-span-2 lg:col-span-1">
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Obra</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->obra?->nombre ?? 'No registrado' }}</dd>
+                                            </div>
+                                        </dl>
+                                    </section>
+
+                                    {{-- SECCIÓN 2: ESPECIFICACIONES TÉCNICAS --}}
+                                    <section class="rounded-2xl border border-slate-100 bg-slate-50 p-5">
+                                        <h3 class="mb-4 text-xs font-bold uppercase tracking-wider text-red-900">
+                                            Especificaciones técnicas
+                                        </h3>
+                                        <dl class="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-3">
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Procesador</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->procesador ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">RAM</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->ram ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Disco duro</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->hd ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Sistema operativo</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->os ?: 'No registrado' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Color</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->color ?: 'No registrado' }}</dd>
+                                            </div>
+                                        </dl>
+                                    </section>
+
+                                    {{-- SECCIÓN 3: INFORMACIÓN ADMINISTRATIVA --}}
+                                    <section class="rounded-2xl border border-slate-100 bg-slate-50 p-5">
+                                        <h3 class="mb-4 text-xs font-bold uppercase tracking-wider text-red-900">
+                                            Información administrativa
+                                        </h3>
+                                        <dl class="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-3">
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Fecha de alta</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->fecha_alta?->format('d/m/Y') ?? 'No registrado' }}</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Coste</dt>
+                                                <dd class="mt-1 text-sm font-semibold text-slate-800">
+                                                    @if ($detalleEquipo->costos !== null && $detalleEquipo->costos !== '')
+                                                        ${{ number_format((float) $detalleEquipo->costos, 0, '.', ',') }}
+                                                    @else
+                                                        No registrado
+                                                    @endif
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Estado administrativo</dt>
                                                 <dd class="mt-1">
-                                                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ mb_strtolower($detalleEquipo->act_ina) === 'activo' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-700' }}">
+                                                    <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 {{ $detalleEsActivo ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-600 ring-slate-200' }}">
+                                                        <span class="h-1.5 w-1.5 rounded-full {{ $detalleEsActivo ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
                                                         {{ $detalleEstadoEquipo }}
                                                     </span>
                                                 </dd>
                                             </div>
                                             <div>
-                                                <dt class="text-xs font-semibold uppercase text-slate-400">Incidencia patrimonial</dt>
+                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Incidencia patrimonial</dt>
                                                 <dd class="mt-1">
-                                                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ in_array($detalleEquipo->incidenciaPatrimonialEstado, ['Robado', 'Extraviado'], true) ? 'bg-red-50 text-red-800' : ($detalleEquipo->incidenciaPatrimonialEstado === 'Registro legado por revisar' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600') }}">
-                                                        {{ $detalleEquipo->incidenciaPatrimonialEstado }}
+                                                    <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 {{ $detalleIncidenciaClase }}">
+                                                        {{ $detalleIncidencia }}
                                                     </span>
                                                 </dd>
                                             </div>
                                         </dl>
                                     </section>
 
-                                    <section>
-                                        <h3 class="mb-4 text-sm font-bold uppercase tracking-wider text-red-900">
-                                            Información del equipo
-                                        </h3>
-                                        <dl class="grid gap-4 sm:grid-cols-2">
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Obra</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->obra?->nombre ?? 'Sin obra' }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Tipo de dispositivo</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->tipo_dispositivo }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Marca</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->marca }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Modelo</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->modelo }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Número de serie</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->no_serie }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Procesador</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->procesador }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Color</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->color }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Disco duro</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->hd }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">RAM</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->ram }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Sistema operativo</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->os }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Fecha de alta</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->fecha_alta?->format('Y-m-d') }}</dd></div>
-                                            <div><dt class="text-xs font-semibold uppercase text-slate-400">Coste</dt><dd class="mt-1 text-sm font-semibold text-slate-800">{{ $detalleEquipo->costos }}</dd></div>
-                                        </dl>
-                                    </section>
-
-                                    <section>
-                                        <h3 class="mb-4 text-sm font-bold uppercase tracking-wider text-red-900">
-                                            Asignación
-                                        </h3>
-                                        @php
-                                            $asignacionActual = $detalleEquipo->asignaciones->first(fn ($asignacion) => $asignacion->fecha_baja === null);
-                                        @endphp
-                                        <p class="text-sm font-semibold text-slate-800">
-                                            Asignado a:
-                                            @if ($asignacionActual?->trabajador)
-                                                {{ $asignacionActual->trabajador->nombre }}
-                                                {{ $asignacionActual->trabajador->apellido_paterno }}
-                                                {{ $asignacionActual->trabajador->apellido_materno }}
-                                            @else
-                                                Sin asignar
-                                            @endif
-                                        </p>
-
-                                        @if ($detalleEquipo->asignaciones->isNotEmpty())
-                                            <ul class="mt-4 space-y-3">
-                                                @foreach ($detalleEquipo->asignaciones as $asignacion)
-                                                    <li class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm">
+                                    {{-- SECCIÓN 4: HISTORIAL DE ASIGNACIONES --}}
+                                    @if ($detalleEquipo->asignaciones->isNotEmpty())
+                                        <section class="rounded-2xl border border-slate-100 bg-slate-50 p-5">
+                                            <h3 class="mb-4 text-xs font-bold uppercase tracking-wider text-red-900">
+                                                Historial de asignaciones
+                                            </h3>
+                                            <ul class="space-y-2">
+                                                @foreach ($detalleEquipo->asignaciones->sortByDesc('fecha_alta') as $asignacion)
+                                                    @php
+                                                        $esActiva = $asignacion->fecha_baja === null;
+                                                    @endphp
+                                                    <li class="flex flex-col gap-1 rounded-xl border {{ $esActiva ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-white' }} px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                                                         <span class="font-semibold text-slate-800">
                                                             {{ $asignacion->trabajador?->nombre }}
                                                             {{ $asignacion->trabajador?->apellido_paterno }}
                                                             {{ $asignacion->trabajador?->apellido_materno }}
+                                                            @if ($asignacion->trabajador?->nt)
+                                                                <span class="ml-1 text-xs font-normal text-slate-500">· {{ $asignacion->trabajador->nt }}</span>
+                                                            @endif
                                                         </span>
-                                                        <span class="ml-2 text-slate-500">
-                                                            {{ $asignacion->fecha_alta?->format('Y-m-d') }}
-                                                            – {{ $asignacion->fecha_baja?->format('Y-m-d') ?? 'Activa' }}
+                                                        <span class="shrink-0 text-xs text-slate-500">
+                                                            {{ $asignacion->fecha_alta?->format('d/m/Y') ?? '—' }}
+                                                            –
+                                                            @if ($esActiva)
+                                                                <span class="font-semibold text-emerald-700">Activa</span>
+                                                            @else
+                                                                {{ $asignacion->fecha_baja?->format('d/m/Y') ?? '—' }}
+                                                            @endif
                                                         </span>
                                                     </li>
                                                 @endforeach
                                             </ul>
-                                        @endif
-                                    </section>
-                                </div>
-                            </div>
+                                        </section>
+                                    @else
+                                        <p class="rounded-xl border border-dashed border-slate-200 px-5 py-4 text-sm text-slate-400">
+                                            Este equipo no tiene asignaciones registradas.
+                                        </p>
+                                    @endif
+
+                                </div>{{-- fin columna derecha --}}
+                            </div>{{-- fin flex principal --}}
+
                         </section>
                     </div>
                 @endif

@@ -5,13 +5,17 @@ namespace App\Livewire\Sistemas;
 use App\Models\EquipoAsignado;
 use App\Models\EquipoElectronico;
 use App\Models\FallaEquipoElectronico;
+use App\Models\HistorialTrabajador;
 use App\Models\IncidenciaEquipoElectronico;
 use App\Models\Obra;
 use App\Models\Trabajador;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -80,6 +84,16 @@ class Inicio extends Component
 
     /*
     |--------------------------------------------------------------------------
+    | Formulario: resolver falla
+    |--------------------------------------------------------------------------
+    */
+
+    public ?int $resolvingFallaId = null;
+    public string $falla_solucion = '';
+    public string $falla_fecha_solucion = '';
+
+    /*
+    |--------------------------------------------------------------------------
     | Formulario: robo o extravío
     |--------------------------------------------------------------------------
     */
@@ -104,6 +118,7 @@ class Inicio extends Component
         $this->fecha_alta = now()->toDateString();
         $this->asignacion_fecha_alta = now()->toDateString();
         $this->falla_fecha = now()->toDateString();
+        $this->falla_fecha_solucion = now()->toDateString();
         $this->incidencia_fecha = now()->toDateString();
 
         if (request()->boolean('desde_expediente')) {
@@ -151,6 +166,7 @@ class Inicio extends Component
             'nuevo-equipo',
             'asignar-equipo',
             'fallas',
+            'historial-fallas',
             'robo-extravio',
             'dispositivos-usuario',
             'inventario',
@@ -171,6 +187,11 @@ class Inicio extends Component
             ),
 
             'fallas' => $this->authorize(
+                'viewAny',
+                FallaEquipoElectronico::class
+            ),
+
+            'historial-fallas' => $this->authorize(
                 'viewAny',
                 FallaEquipoElectronico::class
             ),
@@ -201,6 +222,7 @@ class Inicio extends Component
         $this->resetPage();
         $this->resetPage('asignacionesPage');
         $this->resetPage('fallasPage');
+        $this->resetPage('historialFallasPage');
         $this->resetPage('incidenciasPage');
         $this->resetValidation();
     }
@@ -497,6 +519,19 @@ class Inicio extends Component
             'asignacion_fecha_alta' => ['required', 'date'],
         ]);
 
+        // Verificar que el trabajador tenga historial laboral vigente en este momento.
+        $trabajadorElegible = HistorialTrabajador::query()
+            ->where('trabajador_id', $data['trabajador_id'])
+            ->latestEffective()
+            ->vigente()
+            ->exists();
+
+        if (! $trabajadorElegible) {
+            throw ValidationException::withMessages([
+                'trabajador_id' => 'No se puede asignar equipo a un trabajador dado de baja.',
+            ]);
+        }
+
         $alreadyAssigned = EquipoAsignado::query()
             ->where(
                 'equipo_electronico_id',
@@ -643,6 +678,64 @@ class Inicio extends Component
         );
     }
 
+    public function beginResolveFalla(int $id): void
+    {
+        $falla = FallaEquipoElectronico::query()
+            ->pendiente()
+            ->findOrFail($id);
+
+        $this->authorize('update', $falla);
+
+        $this->resolvingFallaId = $falla->id;
+        $this->falla_solucion = '';
+        $this->falla_fecha_solucion = now()->toDateString();
+        $this->resetValidation();
+    }
+
+    public function cancelResolveFalla(): void
+    {
+        $this->resolvingFallaId = null;
+        $this->falla_solucion = '';
+        $this->falla_fecha_solucion = now()->toDateString();
+        $this->resetValidation();
+    }
+
+    public function resolveFalla(): void
+    {
+        $falla = FallaEquipoElectronico::query()
+            ->pendiente()
+            ->findOrFail($this->resolvingFallaId ?? 0);
+
+        $this->authorize('update', $falla);
+
+        $validated = $this->validate([
+            'falla_solucion'      => ['required', 'string', 'max:1000'],
+            'falla_fecha_solucion' => [
+                'required',
+                'date',
+                'after_or_equal:' . $falla->fecha->toDateString(),
+            ],
+        ]);
+
+        $falla->update([
+            'solucionado'    => true,
+            'fecha_solucion' => $validated['falla_fecha_solucion'],
+            'solucion'       => $validated['falla_solucion'],
+        ]);
+
+        $this->resolvingFallaId = null;
+        $this->falla_solucion = '';
+        $this->falla_fecha_solucion = now()->toDateString();
+        $this->resetPage('fallasPage');
+        $this->resetPage('historialFallasPage');
+        $this->resetValidation();
+
+        session()->flash(
+            'success',
+            'La falla quedó marcada como solucionada.'
+        );
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Render
@@ -747,12 +840,52 @@ class Inicio extends Component
 
         $fallas = FallaEquipoElectronico::query()
             ->with('equipoElectronico')
+            ->pendiente()
             ->latest('fecha')
             ->paginate(
                 $this->perPage,
                 ['*'],
                 'fallasPage'
             );
+
+        $historialFallas = FallaEquipoElectronico::query()
+            ->with([
+                'equipoElectronico' => fn ($q) => $q->with([
+                    'asignaciones' => fn ($q2) => $q2
+                        ->whereNull('fecha_baja')
+                        ->with('trabajador')
+                        ->latest('fecha_alta'),
+                ]),
+            ])
+            ->solucionada()
+            ->when(
+                filled($this->search) && $this->section === 'historial-fallas',
+                function ($query): void {
+                    $search = '%' . trim($this->search) . '%';
+                    $query->where(function ($query) use ($search): void {
+                        $query->where('falla', 'like', $search)
+                            ->orWhereHas('equipoElectronico', function ($query) use ($search): void {
+                                $query->where('tipo_dispositivo', 'like', $search)
+                                    ->orWhere('marca', 'like', $search)
+                                    ->orWhere('modelo', 'like', $search)
+                                    ->orWhere('no_serie', 'like', $search);
+                            });
+                    });
+                }
+            )
+            ->latest('fecha_solucion')
+            ->latest('id')
+            ->paginate(
+                $this->perPage,
+                ['*'],
+                'historialFallasPage'
+            );
+
+        // IDs de equipos con al menos una falla pendiente (para indicador en inventario).
+        $equiposConFallaPendiente = FallaEquipoElectronico::query()
+            ->pendiente()
+            ->pluck('equipo_electronico_id')
+            ->flip();
 
         $incidenciasPatrimoniales = IncidenciaEquipoElectronico::query()
             ->with('equipoElectronico')
@@ -781,6 +914,8 @@ class Inicio extends Component
             'asignaciones' => $asignaciones,
 
             'fallas' => $fallas,
+            'historialFallas' => $historialFallas,
+            'equiposConFallaPendiente' => $equiposConFallaPendiente,
             'incidenciasPatrimoniales' => $incidenciasPatrimoniales,
 
             'obras' => Obra::query()
@@ -788,6 +923,10 @@ class Inicio extends Component
                 ->get(),
 
             'trabajadores' => Trabajador::query()
+                ->whereIn(
+                    'id',
+                    $this->eligibleWorkerIdsQuery()
+                )
                 ->orderBy('nombre')
                 ->orderBy('apellido_paterno')
                 ->get(),
@@ -823,7 +962,7 @@ class Inicio extends Component
             ),
 
             'totalFallas' =>
-                FallaEquipoElectronico::query()->count(),
+                FallaEquipoElectronico::query()->pendiente()->count(),
         ])->layout('layouts.app', [
             'title' => 'Gerencia de Sistemas',
         ]);
@@ -842,6 +981,45 @@ class Inicio extends Component
         }
 
         return asset('storage/' . $path);
+    }
+
+    /**
+     * Devuelve los IDs de trabajadores con historial laboral vigente
+     * (activo=true, fecha_inicio <= hoy, fecha_fin >= hoy o NULL,
+     * y el movimiento más reciente no es una baja).
+     */
+    private function eligibleWorkerIdsQuery(): Builder
+    {
+        $today = today()->toDateString();
+
+        return HistorialTrabajador::query()
+            ->select('trabajador_id')
+            ->whereDate('fecha_inicio', '<=', $today)
+            ->whereNotExists(function (QueryBuilder $newer) use ($today): void {
+                $newer->selectRaw('1')
+                    ->from('historial_trabajadores as newer')
+                    ->whereColumn('newer.trabajador_id', 'historial_trabajadores.trabajador_id')
+                    ->whereNull('newer.deleted_at')
+                    ->whereDate('newer.fecha_inicio', '<=', $today)
+                    ->where(function (QueryBuilder $dateComparison): void {
+                        $dateComparison->whereColumn(
+                            'newer.fecha_inicio',
+                            '>',
+                            'historial_trabajadores.fecha_inicio',
+                        )->orWhere(function (QueryBuilder $sameDate): void {
+                            $sameDate->whereColumn(
+                                'newer.fecha_inicio',
+                                '=',
+                                'historial_trabajadores.fecha_inicio',
+                            )->whereColumn(
+                                'newer.id',
+                                '>',
+                                'historial_trabajadores.id',
+                            );
+                        });
+                    });
+            })
+            ->vigente();
     }
 
     private function authorizeReports(): void

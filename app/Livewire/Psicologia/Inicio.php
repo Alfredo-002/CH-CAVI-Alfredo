@@ -6,8 +6,10 @@ use App\Models\HistorialTrabajador;
 use App\Models\Psicologia;
 use App\Models\Trabajador;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -181,6 +183,19 @@ class Inicio extends Component
         $this->authorize('create', Psicologia::class);
 
         $data = $this->validate($this->evaluacionRules());
+
+        // Verificar que el trabajador esté laboralmente vigente antes de crear la evaluación.
+        $estaVigente = HistorialTrabajador::query()
+            ->where('trabajador_id', $data['trabajadorSeleccionadoId'])
+            ->latestEffective()
+            ->vigente()
+            ->exists();
+
+        if (! $estaVigente) {
+            throw ValidationException::withMessages([
+                'trabajadorSeleccionadoId' => 'No se puede registrar una evaluación a un trabajador dado de baja.',
+            ]);
+        }
 
         Psicologia::query()->create([
             'trabajador_id' => $data['trabajadorSeleccionadoId'],

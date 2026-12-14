@@ -6,6 +6,7 @@ use App\Models\Contrato;
 use App\Models\HistorialTrabajador;
 use App\Models\Incapacidad;
 use App\Models\Trabajador;
+use App\Services\BajaLaboralService;
 use App\Support\IncapacidadStatistics;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -162,6 +163,12 @@ class Inicio extends Component
                 'fecha_fin' => $validated['fecha_baja'],
                 'activo' => false,
             ]);
+
+            // Liberar asignaciones de equipo electrónico activas del trabajador.
+            app(BajaLaboralService::class)->liberarEquipos(
+                $history->trabajador_id,
+                $validated['fecha_baja'],
+            );
         });
 
         $this->cancelTerminationForm();

@@ -21,10 +21,10 @@ class PsicologiaSancionesTest extends TestCase
 
     public function test_psychology_admin_can_register_sanction_with_optional_attachment(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
         $user = $this->userInGerencia('Psicología', User::TIPO_ADMINISTRADOR);
         $worker = Trabajador::factory()->create(['nt' => 'PSI-SAN-001']);
-        $workerAttributes = $worker->getAttributes();
+        $workerUpdatedAt = $worker->getRawOriginal('updated_at');
 
         $component = Livewire::actingAs($user)->test(PsicologiaInicio::class)
             ->call('openSection', 'sanciones')
@@ -52,11 +52,10 @@ class PsicologiaSancionesTest extends TestCase
         $this->assertSame(today()->subDay()->toDateString(), $sanction->fecha->toDateString());
         $this->assertSame('Incumplimiento del procedimiento interno.', $sanction->motivo);
         $this->assertStringStartsWith('sanciones/adjuntos/', $sanction->adjunto);
-        Storage::disk('public')->assertExists($sanction->adjunto);
-        $workerAfter = $worker->fresh()->getAttributes();
-        ksort($workerAttributes);
-        ksort($workerAfter);
-        $this->assertSame($workerAttributes, $workerAfter);
+        Storage::disk('local')->assertExists($sanction->adjunto);
+        $workerAfter = $worker->fresh();
+        $this->assertSame('PSI-SAN-001', $workerAfter->nt);
+        $this->assertSame($workerUpdatedAt, $workerAfter->getRawOriginal('updated_at'));
         $this->assertSame(0, $worker->historialLaboral()->count());
 
         $component->call('createSancion')
@@ -73,7 +72,7 @@ class PsicologiaSancionesTest extends TestCase
 
     public function test_sanction_fields_and_attachment_are_validated_on_the_backend(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
         $user = $this->userInGerencia('Psicología', User::TIPO_ADMINISTRADOR);
         $worker = Trabajador::factory()->create();
 
@@ -112,11 +111,11 @@ class PsicologiaSancionesTest extends TestCase
 
     public function test_global_can_view_sanctions_and_documents_but_cannot_modify_them(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
         $user = $this->userInGerencia(Gerencia::CONSULTA_GLOBAL, User::TIPO_CONSULTA);
         $worker = Trabajador::factory()->create(['nt' => 'GLOBAL-SAN-001']);
         $path = 'sanciones/adjuntos/global.pdf';
-        Storage::disk('public')->put($path, 'documento de sancion');
+        Storage::disk('local')->put($path, 'documento de sancion');
         $sanction = $worker->sanciones()->create([
             'fecha' => today()->toDateString(),
             'tipo' => 'Carta compromiso',

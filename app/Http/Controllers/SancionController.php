@@ -30,7 +30,7 @@ class SancionController extends Controller
         $this->authorize('view', $worker);
 
         if (isset($data['adjunto'])) {
-            $path = $data['adjunto']->store('sanciones/adjuntos', 'public');
+            $path = $data['adjunto']->store('sanciones/adjuntos', 'local');
             abort_unless(is_string($path), 500, 'No se pudo almacenar el documento adjunto.');
             $data['adjunto'] = $path;
         }
@@ -51,11 +51,11 @@ class SancionController extends Controller
         $this->authorize('view', $sancion);
         abort_unless(
             filled($sancion->adjunto)
-            && Storage::disk('public')->exists($sancion->adjunto),
+            && Storage::disk('local')->exists($sancion->adjunto),
             404,
         );
 
-        return Storage::disk('public')->response(
+        return Storage::disk('local')->response(
             $sancion->adjunto,
             basename($sancion->adjunto),
             ['Cache-Control' => 'private, no-store'],
@@ -73,7 +73,7 @@ class SancionController extends Controller
         }
 
         if (isset($data['adjunto'])) {
-            $path = $data['adjunto']->store('sanciones/adjuntos', 'public');
+            $path = $data['adjunto']->store('sanciones/adjuntos', 'local');
             abort_unless(is_string($path), 500, 'No se pudo almacenar el documento adjunto.');
             $data['adjunto'] = $path;
         }

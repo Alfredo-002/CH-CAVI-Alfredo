@@ -431,7 +431,7 @@ class Inicio extends Component
         ];
 
         if ($this->sancionAdjunto !== null) {
-            $path = $this->sancionAdjunto->store('sanciones/adjuntos', 'public');
+            $path = $this->sancionAdjunto->store('sanciones/adjuntos', 'local');
             abort_unless(is_string($path), 500, 'No se pudo almacenar el documento adjunto.');
             $attributes['adjunto'] = $path;
         }

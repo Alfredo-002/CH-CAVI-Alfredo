@@ -44,8 +44,11 @@
                             {{ trim($trabajador->nombre.' '.$trabajador->apellido_paterno.' '.$trabajador->apellido_materno) }}
                         </h1>
                         <p class="mt-2 text-sm text-red-100">
-                            NT: {{ $trabajador->nt }} <span class="mx-2 text-white/40">·</span>
-                            CURP: {{ $trabajador->curp ?: '—' }}
+                            NT: {{ $trabajador->nt }}
+                            @if ($canViewPersonalData)
+                                <span class="mx-2 text-white/40">·</span>
+                                CURP: {{ $trabajador->curp ?: '—' }}
+                            @endif
                         </p>
                     </div>
 
@@ -609,6 +612,7 @@
                                                         @if (
                                                             (in_array($currentSectionKey, ['historial-laboral', 'vacaciones'], true) && $field === 'estado_vigencia')
                                                             || ($currentSectionKey === 'incapacidades' && $field === 'estado_calculado')
+                                                            || ($currentSectionKey === 'cursos' && $field === 'estado_vigencia')
                                                         )
                                                             @php
                                                                 $recordState = $currentSectionKey === 'incapacidades'
@@ -622,11 +626,19 @@
                                                                     'En curso' => 'bg-emerald-50 text-emerald-700',
                                                                     'Finalizada' => 'bg-slate-100 text-slate-600',
                                                                     'Vencido' => 'bg-red-50 text-red-800',
+                                                                    'Vencida' => 'bg-red-50 text-red-800',
+                                                                    'Sin vigencia definida' => 'bg-slate-100 text-slate-600',
                                                                     'Inactivo' => 'bg-slate-100 text-slate-600',
                                                                     default => 'bg-slate-100 text-slate-500',
                                                                 };
                                                             @endphp
                                                             <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold {{ $statusClasses }}">{{ $recordState }}</span>
+                                                        @elseif ($currentSectionKey === 'cursos' && $field === 'constancia_path')
+                                                            @if (filled($record->constancia_path) && auth()->user()->can('view', $record))
+                                                                <a href="{{ route('cursos.constancia', $record) }}" target="_blank" rel="noopener" class="font-bold text-red-800 underline hover:text-red-950">Ver constancia</a>
+                                                            @else
+                                                                —
+                                                            @endif
                                                         @else
                                                             {{ $this->formatValue(data_get($record, $field)) }}
                                                         @endif

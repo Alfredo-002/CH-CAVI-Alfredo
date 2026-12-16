@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreCursoRequest extends FormRequest
 {
@@ -14,9 +15,16 @@ class StoreCursoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'trabajador_id' => ['required', 'integer', 'exists:trabajadors,id'],
-            'tema' => ['required', 'string'],
-            'tipo' => ['required', 'string', 'max:50'],
+            'trabajador_id' => [
+                'required',
+                'integer',
+                Rule::exists('trabajadors', 'id')->whereNull('deleted_at'),
+            ],
+            'curso_catalogo_id' => [
+                'required',
+                'integer',
+                Rule::exists('catalogo_cursos', 'id'),
+            ],
         ];
     }
 }

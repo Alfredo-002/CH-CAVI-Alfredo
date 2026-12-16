@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Gerencia extends Model
 {
+    public const CONSULTA_GLOBAL = 'Consulta Global';
+
     protected $table = 'gerencias';
 
     protected $fillable = ['nombre'];

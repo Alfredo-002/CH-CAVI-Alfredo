@@ -12,6 +12,12 @@ use App\Livewire\Usuarios\Permissions;
 use App\Livewire\Admin\Usuarios as AdminUsuarios;
 use App\Livewire\Laboratorio\Inicio as LaboratorioInicio;
 use App\Livewire\Vacaciones\Inicio as VacacionesInicio;
+use App\Livewire\ConsultaGlobal\Inicio as ConsultaGlobalInicio;
+use App\Livewire\ConsultaGlobal\Expediente as ConsultaGlobalExpediente;
+use App\Livewire\ConsultaGlobal\Equipo as ConsultaGlobalEquipo;
+use App\Livewire\Reportes\Generador as ReportesGenerador;
+use App\Http\Controllers\CursoController;
+use App\Http\Controllers\SancionController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -35,6 +41,12 @@ Route::redirect('/', '/inicio');
 */
 
 Route::middleware('auth')->group(function () {
+
+    Route::get('/cursos/{curso}/constancia', [CursoController::class, 'constancia'])
+        ->name('cursos.constancia');
+
+    Route::get('/sanciones/{sancion}/adjunto', [SancionController::class, 'documento'])
+        ->name('sanciones.adjunto');
 
     /*
     |--------------------------------------------------------------------------
@@ -91,6 +103,9 @@ Route::middleware('auth')->group(function () {
 
             'CH/Vacaciones' => redirect()
                 ->route('vacaciones.inicio'),
+
+            'Consulta Global' => redirect()
+                ->route('consulta-global.inicio'),
 
             default => abort(
                 403,
@@ -155,6 +170,24 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/vacaciones', VacacionesInicio::class)
         ->name('vacaciones.inicio');
+
+    /*
+    |--------------------------------------------------------------------------
+    | GERENCIA: CONSULTA GLOBAL
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/consulta-global', ConsultaGlobalInicio::class)
+        ->name('consulta-global.inicio');
+
+    Route::get('/consulta-global/trabajadores/{trabajador}/expediente', ConsultaGlobalExpediente::class)
+        ->name('consulta-global.trabajadores.expediente');
+
+    Route::get('/consulta-global/equipos/{equipo}/expediente', ConsultaGlobalEquipo::class)
+        ->name('consulta-global.equipos.show');
+
+    Route::get('/consulta-global/reportes', ReportesGenerador::class)
+        ->name('consulta-global.reportes');
 
 
     /*

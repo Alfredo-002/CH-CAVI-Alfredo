@@ -358,6 +358,25 @@ class ReportesService
             return $user->isCentralAdmin();
         }
 
+        if ($user->gerencia?->nombre === Gerencia::CONSULTA_GLOBAL) {
+            if (in_array($definition['title'], [
+                'Evaluaciones realizadas',
+                'Evaluaciones por periodo',
+                'Evaluaciones clínicas realizadas',
+                'Evaluaciones clínicas por periodo',
+            ], true)) {
+                return true;
+            }
+
+            foreach ($definition['permissions'] as $model) {
+                if (! $user->can('viewAny', $model)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         if ($user->gerencia?->nombre !== $definition['gerencia']) {
             return false;
         }

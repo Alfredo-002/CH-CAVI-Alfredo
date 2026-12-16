@@ -50,6 +50,7 @@ class Expediente extends Component
         'sistemas' => ['route' => 'sistemas.inicio', 'label' => 'Regresar a Sistemas'],
         'laboratorio' => ['route' => 'laboratorio.inicio', 'label' => 'Regresar a Laboratorio'],
         'vacaciones' => ['route' => 'vacaciones.inicio', 'label' => 'Regresar a CH/Vacaciones'],
+        'consulta-global' => ['route' => 'consulta-global.inicio', 'label' => 'Regresar a Consulta Global'],
     ];
 
     use WithFileUploads;
@@ -559,6 +560,7 @@ class Expediente extends Component
         $psychologicalEvaluationGroups = $psychologicalEvaluation
             ? $this->psychologicalEvaluationFieldGroups($psychologicalEvaluation)
             : [];
+        $canViewPersonalData = auth()->user()->canAccess('datos_personales', 'view');
 
         if ($this->section === 'datos-generales') {
             $details = [
@@ -568,14 +570,18 @@ class Expediente extends Component
                     $this->trabajador->apellido_paterno,
                     $this->trabajador->apellido_materno,
                 ]))),
-                'Sexo' => $this->trabajador->sexo,
-                'Fecha de nacimiento' => $this->trabajador->fecha_nacimiento,
-                'CURP' => $this->trabajador->curp,
-                'RFC' => $this->trabajador->rfc,
-                'NSS' => $this->trabajador->nss,
-                'Lugar de nacimiento' => $this->trabajador->lugar_nacimiento,
-                'Tipo de sangre' => $this->trabajador->tipoSangre?->nombre,
             ];
+            if ($canViewPersonalData) {
+                $details = array_merge($details, [
+                    'Sexo' => $this->trabajador->sexo,
+                    'Fecha de nacimiento' => $this->trabajador->fecha_nacimiento,
+                    'CURP' => $this->trabajador->curp,
+                    'RFC' => $this->trabajador->rfc,
+                    'NSS' => $this->trabajador->nss,
+                    'Lugar de nacimiento' => $this->trabajador->lugar_nacimiento,
+                    'Tipo de sangre' => $this->trabajador->tipoSangre?->nombre,
+                ]);
+            }
             $actions['update'] = auth()->user()->can('update', $this->trabajador);
         } elseif ($this->section === 'informacion-personal' || $this->section === 'domicilio') {
             $relation = $definition['relation'];
@@ -615,6 +621,10 @@ class Expediente extends Component
                 ? $relation->get()
                 : $relation->paginate(10);
             $recordColumns = $definition['columns'];
+            if ($this->section === 'historial-laboral'
+                && ! auth()->user()->can('viewAny', HistorialTrabajador::class)) {
+                unset($recordColumns['Salario base'], $recordColumns['Salario diario']);
+            }
             $actions['create'] = in_array($this->section, [
                 'contactos-emergencia',
                 'escolaridad',
@@ -642,6 +652,7 @@ class Expediente extends Component
             'actions' => $actions,
             'photoUrl' => $photoUrl,
             'editPhotoUrl' => $editPhotoUrl,
+            'canViewPersonalData' => $canViewPersonalData,
             'currentHistory' => $currentHistory,
             'backUrl' => $origin === null ? route('trabajadores.index') : route($origin['route']),
             'backLabel' => $origin['label'] ?? 'Regresar a trabajadores',
@@ -1055,8 +1066,11 @@ class Expediente extends Component
                 'model' => Curso::class,
                 'relation' => 'cursos',
                 'columns' => [
-                    'Tema' => 'tema',
+                    'Sección' => 'seccion',
                     'Tipo' => 'tipo',
+                    'Curso' => 'tema',
+                    'Instructor' => 'instructor',
+                    'Constancia' => 'constancia_path',
                 ],
                 'with' => [],
             ],

@@ -3,20 +3,26 @@
 namespace App\Livewire\Psicologia;
 
 use App\Models\HistorialTrabajador;
+use App\Models\Curso;
+use App\Models\CursoCatalogo;
 use App\Models\Psicologia;
+use App\Models\Sancion;
 use App\Models\Trabajador;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class Inicio extends Component
 {
     use AuthorizesRequests;
+    use WithFileUploads;
     use WithPagination;
 
     public string $section = 'inicio';
@@ -45,6 +51,46 @@ class Inicio extends Component
     public string $comportamiento = '';
 
     public string $fecha_eval = '';
+
+    public string $cursoSearch = '';
+
+    public string $catalogoCursoSearch = '';
+
+    public bool $catalogoCursoFormOpen = false;
+
+    public ?int $catalogoCursoId = null;
+
+    public string $catalogoCursoSeccion = '';
+
+    public string $catalogoCursoTipo = '';
+
+    public string $catalogoCursoInstructor = '';
+
+    public string $catalogoCursoTema = '';
+
+    public string $sancionSearch = '';
+
+    public bool $sancionFormOpen = false;
+
+    public ?int $sancionTrabajadorId = null;
+
+    public string $sancionFecha = '';
+
+    public string $sancionTipo = '';
+
+    public string $sancionMotivo = '';
+
+    public $sancionAdjunto = null;
+
+    public bool $cursoFormOpen = false;
+
+    public ?int $cursoId = null;
+
+    public ?int $cursoTrabajadorId = null;
+
+    public ?int $cursoCatalogoId = null;
+
+    public $cursoConstancia = null;
 
     public function mount(): void
     {
@@ -79,11 +125,18 @@ class Inicio extends Component
 
     public function openSection(string $section): void
     {
+        if ($section === 'cursos') {
+            $section = 'cursos-realizados';
+        }
+
         $allowed = [
             'inicio',
             'expedientes',
             'evaluacion-trabajador',
             'reportes',
+            'catalogo-cursos',
+            'cursos-realizados',
+            'sanciones',
         ];
 
         abort_unless(in_array($section, $allowed, true), 404);
@@ -95,9 +148,22 @@ class Inicio extends Component
                 'viewAny',
                 Psicologia::class
             ),
+            'catalogo-cursos' => $this->authorize('viewAny', CursoCatalogo::class),
+            'cursos-realizados' => $this->authorize('viewAny', Curso::class),
+            'sanciones' => $this->authorize('viewAny', Sancion::class),
 
             default => null,
         };
+
+        if ($section !== 'cursos-realizados' && $this->cursoFormOpen) {
+            $this->resetCursoForm();
+        }
+        if ($section !== 'catalogo-cursos' && $this->catalogoCursoFormOpen) {
+            $this->resetCatalogoCursoForm();
+        }
+        if ($section !== 'sanciones' && $this->sancionFormOpen) {
+            $this->resetSancionForm();
+        }
 
         $this->section = $section;
 
@@ -113,6 +179,280 @@ class Inicio extends Component
 
         $this->resetPage();
         $this->resetPage('evaluacionesPage');
+        $this->resetValidation();
+    }
+
+    public function updatingCursoSearch(): void
+    {
+        $this->resetPage('cursosPage');
+    }
+
+    public function updatingCatalogoCursoSearch(): void
+    {
+        $this->resetPage('catalogoCursosPage');
+    }
+
+    public function updatingSancionSearch(): void
+    {
+        $this->resetPage('sancionesPage');
+    }
+
+    public function updatedCatalogoCursoSeccion(string $section): void
+    {
+        if ($section !== CursoCatalogo::SECCION_CAPACITACION) {
+            $this->catalogoCursoTipo = '';
+        }
+    }
+
+    public function createCatalogoCurso(): void
+    {
+        $this->authorize('create', CursoCatalogo::class);
+        $this->resetCatalogoCursoForm();
+        $this->catalogoCursoFormOpen = true;
+        $this->section = 'catalogo-cursos';
+    }
+
+    public function editCatalogoCurso(int $catalogoCursoId): void
+    {
+        $catalog = CursoCatalogo::query()->findOrFail($catalogoCursoId);
+        $this->authorize('update', $catalog);
+
+        $this->catalogoCursoId = $catalog->id;
+        $this->catalogoCursoSeccion = $catalog->seccion;
+        $this->catalogoCursoTipo = $catalog->tipo ?? '';
+        $this->catalogoCursoInstructor = $catalog->instructor;
+        $this->catalogoCursoTema = $catalog->tema;
+        $this->catalogoCursoFormOpen = true;
+        $this->section = 'catalogo-cursos';
+        $this->resetValidation();
+    }
+
+    public function cancelCatalogoCursoForm(): void
+    {
+        $this->authorize('viewAny', CursoCatalogo::class);
+        $this->resetCatalogoCursoForm();
+    }
+
+    public function saveCatalogoCurso(): void
+    {
+        abort_unless($this->section === 'catalogo-cursos' && $this->catalogoCursoFormOpen, 404);
+
+        $catalog = $this->catalogoCursoId === null
+            ? null
+            : CursoCatalogo::query()->findOrFail($this->catalogoCursoId);
+
+        $this->authorize($catalog === null ? 'create' : 'update', $catalog ?? CursoCatalogo::class);
+
+        $isTrainingSection = $this->catalogoCursoSeccion === CursoCatalogo::SECCION_CAPACITACION;
+        $rules = [
+            'catalogoCursoSeccion' => ['required', 'string', Rule::in(CursoCatalogo::SECCIONES)],
+            'catalogoCursoInstructor' => ['required', 'string', 'max:255'],
+            'catalogoCursoTema' => ['required', 'string', 'max:5000'],
+            'catalogoCursoTipo' => $isTrainingSection
+                ? ['required', 'string', Rule::in(CursoCatalogo::TIPOS)]
+                : ['nullable', Rule::prohibitedIf(true)],
+        ];
+        $data = $this->validate($rules);
+
+        $attributes = [
+            'seccion' => $data['catalogoCursoSeccion'],
+            'tipo' => $isTrainingSection ? $data['catalogoCursoTipo'] : null,
+            'instructor' => $data['catalogoCursoInstructor'],
+            'tema' => $data['catalogoCursoTema'],
+        ];
+
+        if ($catalog === null) {
+            CursoCatalogo::query()->create($attributes);
+        } else {
+            $catalog->update($attributes);
+        }
+
+        $this->resetCatalogoCursoForm();
+        $this->resetPage('catalogoCursosPage');
+        session()->flash('success', $catalog === null
+            ? 'El curso quedó registrado en el catálogo.'
+            : 'El curso del catálogo quedó actualizado.');
+    }
+
+    public function createCurso(): void
+    {
+        $this->authorize('create', Curso::class);
+        $this->resetCursoForm();
+        $this->cursoFormOpen = true;
+        $this->section = 'cursos-realizados';
+    }
+
+    public function editCurso(int $cursoId): void
+    {
+        $curso = Curso::query()->findOrFail($cursoId);
+        $this->authorize('update', $curso);
+
+        $this->cursoId = $curso->id;
+        $this->cursoTrabajadorId = $curso->trabajador_id;
+        $this->cursoCatalogoId = $curso->curso_catalogo_id;
+        $this->cursoConstancia = null;
+        $this->cursoFormOpen = true;
+        $this->section = 'cursos-realizados';
+        $this->resetValidation();
+    }
+
+    public function cancelCursoForm(): void
+    {
+        $this->authorize('viewAny', Curso::class);
+        $this->resetCursoForm();
+    }
+
+    public function saveCurso(): void
+    {
+        abort_unless($this->section === 'cursos-realizados' && $this->cursoFormOpen, 404);
+
+        $curso = $this->cursoId === null
+            ? null
+            : Curso::query()->findOrFail($this->cursoId);
+
+        $this->authorize($curso === null ? 'create' : 'update', $curso ?? Curso::class);
+
+        $data = $this->validate([
+            'cursoTrabajadorId' => [
+                'required',
+                'integer',
+                Rule::exists('trabajadors', 'id')->whereNull('deleted_at'),
+            ],
+            'cursoCatalogoId' => ['required', 'integer', Rule::exists('catalogo_cursos', 'id')],
+            'cursoConstancia' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $worker = Trabajador::query()->findOrFail($data['cursoTrabajadorId']);
+        $this->authorize('view', $worker);
+        $catalog = CursoCatalogo::query()->findOrFail($data['cursoCatalogoId']);
+        $this->authorize('view', $catalog);
+
+        $oldConstanciaPath = $curso?->constancia_path;
+        $newConstanciaPath = null;
+        if ($this->cursoConstancia !== null) {
+            $storedPath = $this->cursoConstancia->store('cursos/constancias', 'public');
+            abort_unless(is_string($storedPath), 500, 'No se pudo almacenar la constancia.');
+            $newConstanciaPath = $storedPath;
+        }
+        $attributes = [
+            'trabajador_id' => $worker->id,
+            'curso_catalogo_id' => $catalog->id,
+            'seccion' => $catalog->seccion,
+            'tipo' => $catalog->tipo,
+            'instructor' => $catalog->instructor,
+            'tema' => $catalog->tema,
+        ];
+
+        if ($newConstanciaPath !== null) {
+            $attributes['constancia_path'] = $newConstanciaPath;
+        }
+
+        if ($curso === null) {
+            $worker->cursos()->create($attributes);
+        } else {
+            $curso->update($attributes);
+        }
+
+        if ($newConstanciaPath !== null && filled($oldConstanciaPath)) {
+            Storage::disk('public')->delete($oldConstanciaPath);
+        }
+
+        $this->resetCursoForm();
+        $this->resetPage('cursosPage');
+        session()->flash('success', $curso === null
+            ? 'El curso realizado quedó registrado correctamente.'
+            : 'El curso realizado quedó actualizado correctamente.');
+    }
+
+    private function resetCatalogoCursoForm(): void
+    {
+        $this->reset([
+            'catalogoCursoId',
+            'catalogoCursoSeccion',
+            'catalogoCursoTipo',
+            'catalogoCursoInstructor',
+            'catalogoCursoTema',
+        ]);
+        $this->catalogoCursoFormOpen = false;
+        $this->resetValidation();
+    }
+
+    private function resetCursoForm(): void
+    {
+        $this->reset([
+            'cursoId',
+            'cursoTrabajadorId',
+            'cursoCatalogoId',
+            'cursoConstancia',
+        ]);
+        $this->cursoFormOpen = false;
+        $this->resetValidation();
+    }
+
+    public function createSancion(): void
+    {
+        $this->authorize('create', Sancion::class);
+        $this->resetSancionForm();
+        $this->sancionFecha = now()->toDateString();
+        $this->sancionFormOpen = true;
+        $this->section = 'sanciones';
+    }
+
+    public function cancelSancionForm(): void
+    {
+        $this->authorize('viewAny', Sancion::class);
+        $this->resetSancionForm();
+    }
+
+    public function saveSancion(): void
+    {
+        abort_unless($this->section === 'sanciones' && $this->sancionFormOpen, 404);
+        $this->authorize('create', Sancion::class);
+
+        $data = $this->validate([
+            'sancionTrabajadorId' => [
+                'required',
+                'integer',
+                Rule::exists('trabajadors', 'id')->whereNull('deleted_at'),
+            ],
+            'sancionFecha' => ['required', 'date'],
+            'sancionTipo' => ['required', 'string', Rule::in(Sancion::TIPOS)],
+            'sancionMotivo' => ['required', 'string'],
+            'sancionAdjunto' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $worker = Trabajador::query()->findOrFail($data['sancionTrabajadorId']);
+        $this->authorize('view', $worker);
+
+        $attributes = [
+            'fecha' => $data['sancionFecha'],
+            'tipo' => $data['sancionTipo'],
+            'motivo' => $data['sancionMotivo'],
+        ];
+
+        if ($this->sancionAdjunto !== null) {
+            $path = $this->sancionAdjunto->store('sanciones/adjuntos', 'public');
+            abort_unless(is_string($path), 500, 'No se pudo almacenar el documento adjunto.');
+            $attributes['adjunto'] = $path;
+        }
+
+        $worker->sanciones()->create($attributes);
+
+        $this->resetSancionForm();
+        $this->resetPage('sancionesPage');
+        session()->flash('success', 'La sanción quedó registrada correctamente.');
+    }
+
+    private function resetSancionForm(): void
+    {
+        $this->reset([
+            'sancionTrabajadorId',
+            'sancionFecha',
+            'sancionTipo',
+            'sancionMotivo',
+            'sancionAdjunto',
+        ]);
+        $this->sancionFormOpen = false;
         $this->resetValidation();
     }
 
@@ -446,6 +786,103 @@ class Inicio extends Component
             ->limit(5)
             ->get() : collect();
 
+        $sanciones = null;
+        $trabajadoresParaSanciones = collect();
+        if ($this->section === 'sanciones') {
+            $this->authorize('viewAny', Sancion::class);
+            $sanctionSearch = '%'.trim($this->sancionSearch).'%';
+            $sanciones = Sancion::query()
+                ->with('trabajador')
+                ->when(
+                    filled($this->sancionSearch),
+                    fn (Builder $query): Builder => $query->where(
+                        fn (Builder $search): Builder => $search
+                            ->where('tipo', 'like', $sanctionSearch)
+                            ->orWhereHas('trabajador', fn (Builder $worker): Builder => $worker
+                                ->where('nt', 'like', $sanctionSearch)
+                                ->orWhere('nombre', 'like', $sanctionSearch)
+                                ->orWhere('apellido_paterno', 'like', $sanctionSearch)
+                                ->orWhere('apellido_materno', 'like', $sanctionSearch)),
+                    ),
+                )
+                ->orderByDesc('fecha')
+                ->orderByDesc('id')
+                ->paginate($this->perPage, ['*'], 'sancionesPage');
+
+            if ($this->sancionFormOpen) {
+                $trabajadoresParaSanciones = Trabajador::query()
+                    ->orderBy('apellido_paterno')
+                    ->orderBy('apellido_materno')
+                    ->orderBy('nombre')
+                    ->get(['id', 'nt', 'nombre', 'apellido_paterno', 'apellido_materno']);
+            }
+        }
+
+        $catalogoCursos = null;
+        $catalogosParaAsignar = collect();
+        if ($this->section === 'catalogo-cursos') {
+            $this->authorize('viewAny', CursoCatalogo::class);
+            $catalogSearch = '%'.trim($this->catalogoCursoSearch).'%';
+            $catalogoCursos = CursoCatalogo::query()
+                ->when(
+                    filled($this->catalogoCursoSearch),
+                    fn (Builder $query): Builder => $query->where(
+                        fn (Builder $search): Builder => $search
+                            ->where('tema', 'like', $catalogSearch)
+                            ->orWhere('instructor', 'like', $catalogSearch)
+                            ->orWhere('seccion', 'like', $catalogSearch)
+                            ->orWhere('tipo', 'like', $catalogSearch),
+                    ),
+                )
+                ->orderBy('seccion')
+                ->orderBy('tema')
+                ->orderBy('id')
+                ->paginate($this->perPage, ['*'], 'catalogoCursosPage');
+        }
+
+        $cursos = null;
+        $trabajadoresParaCursos = collect();
+        if ($this->section === 'cursos-realizados') {
+            $this->authorize('viewAny', Curso::class);
+            $courseSearch = '%'.trim($this->cursoSearch).'%';
+            $cursos = Curso::query()
+                ->with(['trabajador', 'catalogo'])
+                ->when(
+                    filled($this->cursoSearch),
+                    fn (Builder $query): Builder => $query->where(
+                        fn (Builder $search): Builder => $search
+                            ->where('tema', 'like', $courseSearch)
+                            ->orWhere('instructor', 'like', $courseSearch)
+                            ->orWhereHas('trabajador', fn (Builder $worker): Builder => $worker
+                                ->where('nt', 'like', $courseSearch)
+                                ->orWhere('nombre', 'like', $courseSearch)
+                                ->orWhere('apellido_paterno', 'like', $courseSearch)
+                                ->orWhere('apellido_materno', 'like', $courseSearch)),
+                    ),
+                )
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->paginate($this->perPage, ['*'], 'cursosPage');
+
+            if ($this->cursoFormOpen) {
+                $trabajadoresParaCursos = Trabajador::query()
+                    ->orderBy('apellido_paterno')
+                    ->orderBy('apellido_materno')
+                    ->orderBy('nombre')
+                    ->get(['id', 'nt', 'nombre', 'apellido_paterno', 'apellido_materno']);
+                $catalogosParaAsignar = CursoCatalogo::query()
+                    ->orderBy('seccion')
+                    ->orderBy('tema')
+                    ->orderBy('id')
+                    ->get();
+            }
+        }
+        $cursoActual = null;
+        if ($this->section === 'cursos-realizados' && $this->cursoFormOpen && $this->cursoId !== null) {
+            $cursoActual = Curso::query()->findOrFail($this->cursoId);
+            $this->authorize('update', $cursoActual);
+        }
+
         return view('livewire.psicologia.inicio', [
             'trabajadores' => $trabajadores,
             'trabajadoresRegistrados' => Trabajador::query()->count(),
@@ -462,6 +899,15 @@ class Inicio extends Component
             'altasRecientes' => $altasRecientes,
             'bajasRecientes' => $bajasRecientes,
             'canViewHistory' => $canViewHistory,
+            'sanciones' => $sanciones,
+            'trabajadoresParaSanciones' => $trabajadoresParaSanciones,
+            'catalogoCursos' => $catalogoCursos,
+            'catalogosParaAsignar' => $catalogosParaAsignar,
+            'cursos' => $cursos,
+            'trabajadoresParaCursos' => $trabajadoresParaCursos,
+            'tiposCurso' => CursoCatalogo::TIPOS,
+            'seccionesCurso' => CursoCatalogo::SECCIONES,
+            'cursoActual' => $cursoActual,
         ])->layout('layouts.app', [
             'title' => 'Gerencia de Psicología',
         ]);

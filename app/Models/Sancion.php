@@ -10,6 +10,14 @@ class Sancion extends Model
 {
     use SoftDeletes;
 
+    public const TIPOS = [
+        'Acta administrativa',
+        'Acta de hechos',
+        'Carta compromiso',
+        'Contrato',
+        'Exhorto',
+    ];
+
     protected $table = 'sanciones';
 
     protected $fillable = [

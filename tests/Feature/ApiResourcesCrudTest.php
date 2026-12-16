@@ -6,6 +6,7 @@ use App\Models\Clinico;
 use App\Models\ContactoEmergencia;
 use App\Models\Contrato;
 use App\Models\Curso;
+use App\Models\CursoCatalogo;
 use App\Models\Departamento;
 use App\Models\DependienteFamiliar;
 use App\Models\EppAsignado;
@@ -85,7 +86,7 @@ class ApiResourcesCrudTest extends TestCase
             'psicologias' => ['psicologias', Psicologia::class, ['trabajador']],
             'clinicos' => ['clinicos', Clinico::class, ['trabajador']],
             'escolaridades' => ['escolaridades', Escolaridad::class, ['trabajador']],
-            'cursos' => ['cursos', Curso::class, ['trabajador']],
+            'cursos' => ['cursos', Curso::class, ['trabajador', 'catalogo']],
             'sanciones' => ['sanciones', Sancion::class, ['trabajador']],
             'historial-trabajadores' => [
                 'historial-trabajadores',
@@ -355,8 +356,12 @@ class ApiResourcesCrudTest extends TestCase
             ],
             'cursos' => [
                 'trabajador_id' => $this->worker()->id,
-                'tema' => 'Seguridad industrial',
-                'tipo' => 'Capacitación',
+                'curso_catalogo_id' => CursoCatalogo::query()->create([
+                    'seccion' => CursoCatalogo::SECCION_CAPACITACION,
+                    'tipo' => 'Inicial',
+                    'instructor' => 'Instructor de prueba',
+                    'tema' => 'Seguridad industrial',
+                ])->id,
             ],
             'sanciones' => [
                 'trabajador_id' => $this->worker()->id,
@@ -455,7 +460,14 @@ class ApiResourcesCrudTest extends TestCase
             'psicologias' => ['inteligencia' => 'Actualizada'],
             'clinicos' => ['tipo_examen' => 'Seguimiento'],
             'escolaridades' => ['escolaridad' => 'Posgrado'],
-            'cursos' => ['tema' => 'Tema actualizado'],
+            'cursos' => [
+                'curso_catalogo_id' => CursoCatalogo::query()->create([
+                    'seccion' => CursoCatalogo::SECCION_INSTRUCTORES,
+                    'tipo' => null,
+                    'instructor' => 'Instructor actualizado',
+                    'tema' => 'Tema actualizado',
+                ])->id,
+            ],
             'sanciones' => ['motivo' => 'Motivo actualizado'],
             'historial-trabajadores' => ['registro_patronal' => 'REG-API-002'],
             'informacion-personal' => ['licencia_conducir' => true],

@@ -120,6 +120,51 @@
                     </button>
                 @endcan
 
+                @can('viewAny', \App\Models\Sancion::class)
+                    <button
+                        type="button"
+                        wire:click="openSection('sanciones')"
+                        class="{{ $section === 'sanciones'
+                            ? 'flex w-full items-center gap-3 rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                            : 'flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
+                    >
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg {{ $section === 'sanciones' ? 'bg-white/10' : 'bg-slate-100' }}">
+                            <span class="text-lg font-black">S</span>
+                        </span>
+                        Sanciones
+                    </button>
+                @endcan
+
+                @can('viewAny', \App\Models\CursoCatalogo::class)
+                    <button
+                        type="button"
+                        wire:click="openSection('catalogo-cursos')"
+                        class="{{ $section === 'catalogo-cursos'
+                            ? 'flex w-full items-center gap-3 rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                            : 'flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
+                    >
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg {{ $section === 'catalogo-cursos' ? 'bg-white/10' : 'bg-slate-100' }}">
+                            <span class="text-lg font-black">C</span>
+                        </span>
+                        Cursos y capacitaciones
+                    </button>
+                @endcan
+
+                @can('viewAny', \App\Models\Curso::class)
+                    <button
+                        type="button"
+                        wire:click="openSection('cursos-realizados')"
+                        class="{{ $section === 'cursos-realizados'
+                            ? 'flex w-full items-center gap-3 rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                            : 'flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
+                    >
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg {{ $section === 'cursos-realizados' ? 'bg-white/10' : 'bg-slate-100' }}">
+                            <span class="text-lg font-black">R</span>
+                        </span>
+                        Cursos realizados por trabajadores
+                    </button>
+                @endcan
+
             </nav>
 
             <div class="border-t border-slate-100 p-4">
@@ -191,6 +236,322 @@
                 @if (session()->has('success'))
                     <div class="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-800">
                         {{ session('success') }}
+                    </div>
+                @endif
+
+                @if ($section === 'sanciones')
+                    <div class="space-y-6">
+                        <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">Psicología</p>
+                                <h1 class="mt-2 text-3xl font-black text-slate-950">Sanciones</h1>
+                                <p class="mt-2 text-sm text-slate-500">Registro y consulta de sanciones laborales por trabajador.</p>
+                            </div>
+                            @can('create', \App\Models\Sancion::class)
+                                @if (! $sancionFormOpen)
+                                    <button type="button" wire:click="createSancion" class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-red-950">Registrar sanción</button>
+                                @endif
+                            @endcan
+                        </header>
+
+                        @if ($sancionFormOpen)
+                            <form wire:submit="saveSancion" class="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                                <h2 class="text-xl font-black text-slate-950">Registrar sanción</h2>
+                                <label class="block">
+                                    <span class="text-sm font-semibold text-slate-700">Trabajador</span>
+                                    <select wire:model="sancionTrabajadorId" class="form-input mt-2 w-full">
+                                        <option value="">Selecciona un trabajador</option>
+                                        @foreach ($trabajadoresParaSanciones as $worker)
+                                            <option value="{{ $worker->id }}">{{ $worker->nt }} · {{ $worker->nombre }} {{ $worker->apellido_paterno }} {{ $worker->apellido_materno }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('sancionTrabajadorId') <span class="field-error">{{ $message }}</span> @enderror
+                                </label>
+
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <label>
+                                        <span class="text-sm font-semibold text-slate-700">Fecha</span>
+                                        <input wire:model="sancionFecha" type="date" required class="form-input mt-2 w-full">
+                                        @error('sancionFecha') <span class="field-error">{{ $message }}</span> @enderror
+                                    </label>
+                                    <label>
+                                        <span class="text-sm font-semibold text-slate-700">Tipo de sanción</span>
+                                        <select wire:model="sancionTipo" required class="form-input mt-2 w-full">
+                                            <option value="">Selecciona un tipo</option>
+                                            @foreach (\App\Models\Sancion::TIPOS as $tipoSancion)
+                                                <option value="{{ $tipoSancion }}">{{ $tipoSancion }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('sancionTipo') <span class="field-error">{{ $message }}</span> @enderror
+                                    </label>
+                                </div>
+
+                                <label class="block">
+                                    <span class="text-sm font-semibold text-slate-700">Motivo</span>
+                                    <textarea wire:model="sancionMotivo" rows="5" required class="form-input mt-2 w-full"></textarea>
+                                    @error('sancionMotivo') <span class="field-error">{{ $message }}</span> @enderror
+                                </label>
+
+                                <label class="block">
+                                    <span class="text-sm font-semibold text-slate-700">Adjunto opcional (PDF, JPG o PNG; máximo 5 MB)</span>
+                                    <input wire:model="sancionAdjunto" type="file" accept=".pdf,.jpg,.jpeg,.png" class="form-input mt-2 w-full">
+                                    @error('sancionAdjunto') <span class="field-error">{{ $message }}</span> @enderror
+                                    <span wire:loading wire:target="sancionAdjunto" class="mt-2 block text-sm text-slate-500">Subiendo documento…</span>
+                                </label>
+
+                                <div class="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
+                                    <button type="button" wire:click="cancelSancionForm" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+                                    <button type="submit" class="rounded-xl bg-red-900 px-6 py-3 text-sm font-bold text-white hover:bg-red-950">Guardar sanción</button>
+                                </div>
+                            </form>
+                        @endif
+
+                        <section class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                                <div>
+                                    <h2 class="text-xl font-black text-slate-950">Sanciones registradas</h2>
+                                    <p class="mt-1 text-sm text-slate-500">{{ number_format($sanciones->total()) }} registros</p>
+                                </div>
+                                <input
+                                    wire:model.live.debounce.350ms="sancionSearch"
+                                    type="search"
+                                    placeholder="Buscar por NT, trabajador o tipo"
+                                    class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm sm:max-w-md"
+                                >
+                            </div>
+
+                            <div class="space-y-4">
+                                @forelse ($sanciones as $sancion)
+                                    <article wire:key="sancion-{{ $sancion->id }}" class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+                                        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                                            <div>
+                                                <p class="text-xs font-black uppercase tracking-wider text-red-800">{{ $sancion->tipo }}</p>
+                                                <h3 class="mt-1 text-lg font-black text-slate-950">
+                                                    {{ $sancion->trabajador?->nombre }} {{ $sancion->trabajador?->apellido_paterno }} {{ $sancion->trabajador?->apellido_materno }}
+                                                </h3>
+                                                <p class="mt-1 text-sm text-slate-600">NT: {{ $sancion->trabajador?->nt ?? '—' }} · Fecha: {{ $sancion->fecha?->format('d/m/Y') }}</p>
+                                            </div>
+                                        </div>
+                                        <p class="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-700">{{ $sancion->motivo }}</p>
+                                        @if (filled($sancion->adjunto) && auth()->user()->can('view', $sancion))
+                                            <a href="{{ route('sanciones.adjunto', $sancion) }}" target="_blank" rel="noopener" class="mt-4 inline-flex rounded-lg bg-red-900 px-4 py-2 text-sm font-bold text-white hover:bg-red-950">Ver documento</a>
+                                        @else
+                                            <p class="mt-4 text-sm text-slate-500">Sin documento adjunto.</p>
+                                        @endif
+                                    </article>
+                                @empty
+                                    <div class="rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center text-sm text-slate-500">No hay sanciones que coincidan con la búsqueda.</div>
+                                @endforelse
+                            </div>
+                            @if ($sanciones->hasPages())
+                                <div class="pt-2">{{ $sanciones->links() }}</div>
+                            @endif
+                        </section>
+                    </div>
+                @elseif ($section === 'catalogo-cursos')
+                    <div class="space-y-6">
+                        <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">Catálogo</p>
+                                <h1 class="mt-2 text-3xl font-black text-slate-950">Cursos y capacitaciones</h1>
+                                <p class="mt-2 text-sm text-slate-500">Administra los cursos disponibles para asignarlos a trabajadores.</p>
+                            </div>
+                            @can('create', \App\Models\CursoCatalogo::class)
+                                @if (! $catalogoCursoFormOpen)
+                                    <button
+                                        type="button"
+                                        wire:click="createCatalogoCurso"
+                                        class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-red-950"
+                                    >Registrar curso</button>
+                                @endif
+                            @endcan
+                        </header>
+
+                        @if ($catalogoCursoFormOpen)
+                            <form wire:submit="saveCatalogoCurso" class="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                                <h2 class="text-xl font-black text-slate-950">{{ $catalogoCursoId ? 'Editar curso' : 'Nuevo curso' }}</h2>
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <label>
+                                        <span class="text-sm font-semibold text-slate-700">Sección</span>
+                                        <select wire:model.live="catalogoCursoSeccion" class="form-input mt-2 w-full">
+                                            <option value="">Selecciona una sección</option>
+                                            @foreach ($seccionesCurso as $sectionOption)
+                                                <option value="{{ $sectionOption }}">{{ $sectionOption }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('catalogoCursoSeccion') <span class="field-error">{{ $message }}</span> @enderror
+                                    </label>
+
+                                    @if ($catalogoCursoSeccion === \App\Models\CursoCatalogo::SECCION_CAPACITACION)
+                                        <label>
+                                            <span class="text-sm font-semibold text-slate-700">Tipo</span>
+                                            <select wire:model="catalogoCursoTipo" class="form-input mt-2 w-full">
+                                                <option value="">Selecciona un tipo</option>
+                                                @foreach ($tiposCurso as $type)
+                                                    <option value="{{ $type }}">{{ $type }}</option>
+                                                @endforeach
+                                            </select>
+                                            @error('catalogoCursoTipo') <span class="field-error">{{ $message }}</span> @enderror
+                                        </label>
+                                    @endif
+
+                                    <label>
+                                        <span class="text-sm font-semibold text-slate-700">Nombre del instructor</span>
+                                        <input wire:model="catalogoCursoInstructor" type="text" maxlength="255" class="form-input mt-2 w-full">
+                                        @error('catalogoCursoInstructor') <span class="field-error">{{ $message }}</span> @enderror
+                                    </label>
+                                    <label>
+                                        <span class="text-sm font-semibold text-slate-700">Curso / capacitación</span>
+                                        <input wire:model="catalogoCursoTema" type="text" maxlength="5000" class="form-input mt-2 w-full">
+                                        @error('catalogoCursoTema') <span class="field-error">{{ $message }}</span> @enderror
+                                    </label>
+                                </div>
+                                <div class="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
+                                    <button type="button" wire:click="cancelCatalogoCursoForm" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+                                    <button type="submit" class="rounded-xl bg-red-900 px-6 py-3 text-sm font-bold text-white hover:bg-red-950">Guardar capacitación</button>
+                                </div>
+                            </form>
+                        @endif
+
+                        <section class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                                <div>
+                                    <h2 class="text-xl font-black text-slate-950">Catálogo de cursos disponibles</h2>
+                                    <p class="mt-1 text-sm text-slate-500">{{ number_format($catalogoCursos->total()) }} cursos</p>
+                                </div>
+                                <input
+                                    wire:model.live.debounce.350ms="catalogoCursoSearch"
+                                    type="search"
+                                    placeholder="Buscar sección, curso, tipo o instructor"
+                                    class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm sm:max-w-md"
+                                >
+                            </div>
+
+                            <div class="space-y-4">
+                                @forelse ($catalogoCursos as $catalogo)
+                                    <article wire:key="catalogo-curso-{{ $catalogo->id }}" class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+                                        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                                            <div>
+                                                <p class="text-xs font-black uppercase tracking-wider text-red-800">{{ $catalogo->seccion }}</p>
+                                                @if (filled($catalogo->tipo))
+                                                    <p class="mt-1 text-sm font-semibold text-slate-600">{{ $catalogo->tipo }}</p>
+                                                @endif
+                                                <h3 class="mt-1 text-lg font-black text-slate-950">{{ $catalogo->tema }}</h3>
+                                                <p class="mt-1 text-sm text-slate-500">Instructor: {{ $catalogo->instructor }}</p>
+                                            </div>
+                                            <div class="flex flex-wrap gap-2">
+                                                @can('update', $catalogo)
+                                                    <button type="button" wire:click="editCatalogoCurso({{ $catalogo->id }})" class="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-900 hover:bg-red-50">Editar</button>
+                                                @endcan
+                                            </div>
+                                        </div>
+                                    </article>
+                                @empty
+                                    <div class="rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center text-sm text-slate-500">No hay cursos en el catálogo que coincidan con la búsqueda.</div>
+                                @endforelse
+                            </div>
+                            @if ($catalogoCursos->hasPages())
+                                <div class="pt-2">{{ $catalogoCursos->links() }}</div>
+                            @endif
+                        </section>
+                    </div>
+                @elseif ($section === 'cursos-realizados')
+                    <div class="space-y-6">
+                        <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">Historial de trabajadores</p>
+                                <h1 class="mt-2 text-3xl font-black text-slate-950">Cursos realizados por trabajadores</h1>
+                                <p class="mt-2 text-sm text-slate-500">Asigna un curso del catálogo y adjunta la constancia entregada.</p>
+                            </div>
+                            @can('create', \App\Models\Curso::class)
+                                @if (! $cursoFormOpen)
+                                    <button type="button" wire:click="createCurso" class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-red-950">Registrar curso realizado</button>
+                                @endif
+                            @endcan
+                        </header>
+
+                        @if ($cursoFormOpen)
+                            <form wire:submit="saveCurso" class="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                                <h2 class="text-xl font-black text-slate-950">{{ $cursoId ? 'Editar curso realizado' : 'Nuevo curso realizado' }}</h2>
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <label>
+                                        <span class="text-sm font-semibold text-slate-700">Trabajador</span>
+                                        <select wire:model="cursoTrabajadorId" class="form-input mt-2 w-full">
+                                            <option value="">Selecciona un trabajador</option>
+                                            @foreach ($trabajadoresParaCursos as $worker)
+                                                <option value="{{ $worker->id }}">{{ $worker->nt }} · {{ $worker->nombre }} {{ $worker->apellido_paterno }} {{ $worker->apellido_materno }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('cursoTrabajadorId') <span class="field-error">{{ $message }}</span> @enderror
+                                    </label>
+                                    <label>
+                                        <span class="text-sm font-semibold text-slate-700">Curso del catálogo</span>
+                                        <select wire:model="cursoCatalogoId" class="form-input mt-2 w-full">
+                                            <option value="">Selecciona un curso</option>
+                                            @foreach ($catalogosParaAsignar as $catalogo)
+                                                <option value="{{ $catalogo->id }}">{{ $catalogo->seccion }} · {{ $catalogo->tipo ? $catalogo->tipo.' · ' : '' }}{{ $catalogo->tema }} — {{ $catalogo->instructor }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('cursoCatalogoId') <span class="field-error">{{ $message }}</span> @enderror
+                                    </label>
+                                    <label class="sm:col-span-2">
+                                        <span class="text-sm font-semibold text-slate-700">Constancia entregada por el trabajador (PDF, JPG o PNG; máximo 5 MB)</span>
+                                        <input wire:model="cursoConstancia" type="file" accept=".pdf,.jpg,.jpeg,.png" class="form-input mt-2 w-full">
+                                        @error('cursoConstancia') <span class="field-error">{{ $message }}</span> @enderror
+                                        <span wire:loading wire:target="cursoConstancia" class="mt-2 block text-sm text-slate-500">Subiendo constancia…</span>
+                                    </label>
+                                </div>
+                                @if ($cursoActual?->constancia_path)
+                                    <a href="{{ route('cursos.constancia', $cursoActual) }}" target="_blank" rel="noopener" class="inline-flex text-sm font-bold text-red-900 underline hover:text-red-700">Ver constancia actual</a>
+                                @endif
+                                <div class="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
+                                    <button type="button" wire:click="cancelCursoForm" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+                                    <button type="submit" class="rounded-xl bg-red-900 px-6 py-3 text-sm font-bold text-white hover:bg-red-950">{{ $cursoId ? 'Guardar cambios' : 'Guardar curso realizado' }}</button>
+                                </div>
+                            </form>
+                        @endif
+
+                        <section class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                                <div>
+                                    <h2 class="text-xl font-black text-slate-950">Historial de cursos realizados</h2>
+                                    <p class="mt-1 text-sm text-slate-500">{{ number_format($cursos->total()) }} registros</p>
+                                </div>
+                                <input wire:model.live.debounce.350ms="cursoSearch" type="search" placeholder="Buscar trabajador, NT, curso o instructor" class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm sm:max-w-md">
+                            </div>
+                            <div class="space-y-4">
+                                @forelse ($cursos as $curso)
+                                    <article wire:key="curso-realizado-{{ $curso->id }}" class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+                                        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                                            <div>
+                                                <p class="text-xs font-black uppercase tracking-wider text-red-800">{{ $curso->seccion ?: 'Sección no registrada' }}</p>
+                                                @if (filled($curso->tipo))
+                                                    <p class="mt-1 text-sm font-semibold text-slate-600">{{ $curso->tipo }}</p>
+                                                @endif
+                                                <h3 class="mt-1 text-lg font-black text-slate-950">{{ $curso->tema }}</h3>
+                                                <p class="mt-2 text-sm font-semibold text-slate-700">{{ $curso->trabajador?->nt }} · {{ $curso->trabajador?->nombre }} {{ $curso->trabajador?->apellido_paterno }} {{ $curso->trabajador?->apellido_materno }}</p>
+                                                <p class="mt-1 text-sm text-slate-500">Instructor: {{ $curso->instructor ?: '—' }}</p>
+                                            </div>
+                                            <div class="flex flex-wrap gap-2">
+                                                @can('update', $curso)
+                                                    <button type="button" wire:click="editCurso({{ $curso->id }})" class="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-900 hover:bg-red-50">Editar</button>
+                                                @endcan
+                                            </div>
+                                        </div>
+                                        @if ($curso->constancia_path && auth()->user()->can('view', $curso))
+                                            <a href="{{ route('cursos.constancia', $curso) }}" target="_blank" rel="noopener" class="mt-4 inline-flex rounded-lg bg-red-900 px-4 py-2 text-sm font-bold text-white hover:bg-red-950">Ver constancia</a>
+                                        @else
+                                            <p class="mt-4 text-sm text-slate-500">Sin constancia adjunta.</p>
+                                        @endif
+                                    </article>
+                                @empty
+                                    <div class="rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center text-sm text-slate-500">No hay cursos realizados que coincidan con la búsqueda.</div>
+                                @endforelse
+                            </div>
+                            @if ($cursos->hasPages())
+                                <div class="pt-2">{{ $cursos->links() }}</div>
+                            @endif
+                        </section>
                     </div>
                 @endif
 

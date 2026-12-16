@@ -2,11 +2,47 @@
 
 namespace App\Support;
 
+use App\Models\Gerencia;
 use App\Models\User;
 
 class AccessControl
 {
     private const GERENCIA_MODULES = [
+        'Consulta Global' => [
+            'trabajadores',
+            'historial_laboral',
+            'tipos_sangre',
+            'lugares_nacimiento',
+            'domicilios',
+            'departamentos',
+            'estados_civiles',
+            'gerencias',
+            'obras',
+            'parentescos',
+            'puestos',
+            'tipos_usuario',
+            'vacaciones',
+            'contratos',
+            'incapacidades',
+            'psicologias',
+            'clinicos',
+            'escolaridades',
+            'cursos',
+            'sanciones',
+            'informacion_personal',
+            'contactos_emergencia',
+            'dependientes_familiares',
+            'datos_personales',
+            'estado_laboral',
+            'evaluaciones_agregadas',
+            'equipos_seguridad',
+            'inventario_epps',
+            'datos_epp_trs',
+            'equipos_electronicos',
+            'equipos_asignados',
+            'epp_asignados',
+            'fallas_equipo_electronico',
+        ],
         'Reclutamiento' => [
             'reclutamiento_vacantes',
             'reclutamiento_candidatos',
@@ -35,6 +71,8 @@ class AccessControl
         ],
         'Psicología' => [
             'psicologias',
+            'cursos',
+            'sanciones',
         ],
         'CH/Vacaciones' => [
             'vacaciones',
@@ -83,6 +121,9 @@ class AccessControl
         'equipos_asignados' => 'Equipos asignados',
         'epp_asignados' => 'EPP asignados',
         'fallas_equipo_electronico' => 'Fallas de equipo electrónico',
+        'datos_personales' => 'Datos personales sensibles',
+        'estado_laboral' => 'Estado laboral',
+        'evaluaciones_agregadas' => 'Evaluaciones agregadas',
     ];
 
     public function allows(User $user, string $module, string $action): bool
@@ -95,6 +136,13 @@ class AccessControl
 
         if (! $this->isActionInScope($user, $module, $action)) {
             return false;
+        }
+
+        if (
+            $user->gerencia?->nombre === Gerencia::CONSULTA_GLOBAL
+            && $user->tipoUsuario?->nombre === User::TIPO_CONSULTA
+        ) {
+            return $action === 'view';
         }
 
         $override = $user->relationLoaded('permissions')
@@ -137,6 +185,16 @@ class AccessControl
 
         if (! in_array($role, [User::TIPO_ADMINISTRADOR, User::TIPO_CONSULTA], true)) {
             return false;
+        }
+
+        if ($user->gerencia?->nombre === Gerencia::CONSULTA_GLOBAL) {
+            return $role === User::TIPO_CONSULTA
+                && $action === 'view'
+                && in_array(
+                    $module,
+                    self::GERENCIA_MODULES[Gerencia::CONSULTA_GLOBAL],
+                    true,
+                );
         }
 
         if ($role === User::TIPO_CONSULTA && $action !== 'view') {
@@ -195,6 +253,10 @@ class AccessControl
             && in_array($gerencia, ['Nóminas', 'Seguridad', 'CH/Vacaciones'], true)
         ) {
             return true;
+        }
+
+        if ($gerencia === 'Psicología' && $module === 'sanciones') {
+            return in_array($action, ['view', 'create'], true);
         }
 
         return in_array($module, self::GERENCIA_MODULES[$gerencia] ?? [], true);

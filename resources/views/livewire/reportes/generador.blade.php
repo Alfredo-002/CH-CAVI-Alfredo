@@ -1,5 +1,15 @@
 <section class="space-y-6">
     <div>
+        @if (auth()->user()?->gerencia?->nombre === \App\Models\Gerencia::CONSULTA_GLOBAL
+            && auth()->user()?->tipoUsuario?->nombre === \App\Models\User::TIPO_CONSULTA)
+            <a
+                href="{{ route('consulta-global.inicio') }}"
+                class="mb-4 inline-flex items-center gap-2 text-sm font-bold text-red-950 transition hover:text-red-700"
+            >
+                <span aria-hidden="true">&larr;</span>
+                Regresar a Consulta Global
+            </a>
+        @endif
         <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">
             {{ $definition['gerencia'] }}
         </p>

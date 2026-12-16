@@ -74,6 +74,14 @@ class TrabajadorController extends Controller
             ->paginate($filters['per_page'] ?? 15)
             ->withQueryString();
 
+        if ($request->user()?->gerencia?->nombre === \App\Models\Gerencia::CONSULTA_GLOBAL
+            && ! $request->user()->canAccess('datos_personales', 'view')) {
+            $paginator->getCollection()->transform(function (Trabajador $trabajador): Trabajador {
+                $trabajador->makeHidden(['curp', 'rfc', 'nss', 'fecha_nacimiento', 'lugar_nacimiento', 'tipo_sangre_id']);
+                return $trabajador;
+            });
+        }
+
         return response()->json($paginator);
     }
 
@@ -92,10 +100,14 @@ class TrabajadorController extends Controller
     public function show(Trabajador $trabajador)
     {
         $this->authorize('view', $trabajador);
+        $trabajador->load('tipoSangre');
 
-        return response()->json(
-            $trabajador->load('tipoSangre')
-        );
+        if (auth()->user()?->gerencia?->nombre === \App\Models\Gerencia::CONSULTA_GLOBAL
+            && ! auth()->user()->canAccess('datos_personales', 'view')) {
+            $trabajador->makeHidden(['curp', 'rfc', 'nss', 'fecha_nacimiento', 'lugar_nacimiento', 'tipo_sangre_id']);
+        }
+
+        return response()->json($trabajador);
     }
 
     public function update(UpdateTrabajadorRequest $request, Trabajador $trabajador)

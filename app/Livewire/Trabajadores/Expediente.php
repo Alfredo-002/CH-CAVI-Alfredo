@@ -449,6 +449,10 @@ class Expediente extends Component
                 $newPhotoPath !== null
                 && $oldPhotoPath !== null
                 && str_starts_with($oldPhotoPath, 'trabajadores/fotos/')
+                && ! Trabajador::withTrashed()
+                    ->where('foto_path', $oldPhotoPath)
+                    ->where('id', '!=', $trabajador->id)
+                    ->exists()
             ) {
                 Storage::disk('public')->delete($oldPhotoPath);
             }

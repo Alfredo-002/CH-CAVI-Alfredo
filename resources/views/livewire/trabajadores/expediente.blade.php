@@ -22,17 +22,19 @@
         <header class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5">
             <div class="bg-gradient-to-r from-red-950 via-red-900 to-red-800 px-6 py-7 text-white sm:px-8">
                 <div class="flex flex-col gap-6 sm:flex-row sm:items-center">
-                    @if ($photoUrl)
-                        <img
-                            src="{{ $photoUrl }}"
-                            alt="Fotografía de {{ $trabajador->nombre }} {{ $trabajador->apellido_paterno }}"
-                            class="h-28 w-28 shrink-0 rounded-2xl border-2 border-white/30 object-cover shadow-lg"
-                        >
-                    @else
-                        <div class="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/10 px-2 text-center text-sm font-semibold text-red-50">
+                    <div class="relative h-28 w-28 shrink-0">
+                        @if ($photoUrl)
+                            <img
+                                src="{{ $photoUrl }}"
+                                alt="Fotografía de {{ $trabajador->nombre }} {{ $trabajador->apellido_paterno }}"
+                                onerror="this.hidden = true; this.nextElementSibling.hidden = false"
+                                class="absolute inset-0 h-full w-full rounded-2xl border-2 border-white/30 object-cover shadow-lg"
+                            >
+                        @endif
+                        <div @if ($photoUrl) hidden @endif class="absolute inset-0 flex items-center justify-center rounded-2xl border border-white/25 bg-white/10 px-2 text-center text-sm font-semibold text-red-50">
                             Sin fotografía
                         </div>
-                    @endif
+                    </div>
 
                     <div class="min-w-0 flex-1">
                         <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-100">

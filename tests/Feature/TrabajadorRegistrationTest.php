@@ -94,6 +94,31 @@ class TrabajadorRegistrationTest extends TestCase
             ->assertSee('NT-WIZ-01');
     }
 
+    public function test_registration_stores_photo_on_the_worker_and_displays_it_in_its_expediente(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $admin = $this->centralAdmin();
+
+        $this->validWizard($admin, 0, '03')
+            ->call('registerWorker')
+            ->assertHasNoErrors();
+
+        $worker = Trabajador::query()->sole();
+        Storage::disk('public')->assertExists($worker->foto_path);
+        $this->assertSame('trabajadores/fotos', dirname($worker->foto_path));
+        $this->assertDatabaseHas('trabajadors', [
+            'id' => $worker->id,
+            'foto_path' => $worker->foto_path,
+        ]);
+        $this->assertSame(1, Trabajador::query()->count());
+
+        $this->actingAs($admin)
+            ->get(route('trabajadores.expediente', $worker))
+            ->assertOk()
+            ->assertSee(asset('storage/'.$worker->foto_path), false);
+    }
+
     public function test_wizard_can_register_without_dependents(): void
     {
         $this->seed();

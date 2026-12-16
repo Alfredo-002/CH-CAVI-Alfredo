@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Nominas\Inicio;
 use App\Livewire\Trabajadores\HistorialLaboral as HistorialLaboralComponent;
-use App\Models\Contrato;
+use App\Models\CambioSalarial;
 use App\Models\Departamento;
 use App\Models\Gerencia;
 use App\Models\GerenciaTrabajador;
@@ -16,6 +16,7 @@ use App\Models\TipoUsuarioCh;
 use App\Models\Trabajador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -130,8 +131,7 @@ class NominasTest extends TestCase
             ->assertSee('Reingreso Baja')
             ->assertDontSee('Expedientes activos');
 
-        $component->assertViewHas('terminatedWorkers', fn ($workers): bool =>
-            $workers->total() === 1 && $workers->items()[0]->id === $latest->id
+        $component->assertViewHas('terminatedWorkers', fn ($workers): bool => $workers->total() === 1 && $workers->items()[0]->id === $latest->id
         );
     }
 
@@ -167,8 +167,7 @@ class NominasTest extends TestCase
             ->call('openTerminationForm')
             ->assertSee($worker->nt)
             ->set('terminationForm.historial_id', (string) $currentHistory->id)
-            ->assertViewHas('terminationCandidates', fn ($candidates): bool =>
-                $candidates->count() === 1 && $candidates->sole()->id === $currentHistory->id
+            ->assertViewHas('terminationCandidates', fn ($candidates): bool => $candidates->count() === 1 && $candidates->sole()->id === $currentHistory->id
             )
             ->assertSee('Gerencia organizacional de prueba')
             ->assertSee('Operaciones')
@@ -365,6 +364,168 @@ class NominasTest extends TestCase
         $this->assertSame('777.77', $latest->fresh()->salario_diario);
     }
 
+    public function test_payroll_admin_can_register_salary_change_without_modifying_labor_history(): void
+    {
+        $worker = $this->workerWithActiveHistory([
+            'nt' => 'NT-SALARY-CHANGE-01',
+            'nombre' => 'Cambio Salarial',
+        ], [
+            'salario_base' => '18000.00',
+            'salario_diario' => '600.00',
+        ]);
+        $history = $worker->historialLaboral()->sole();
+        $payrollAdmin = $this->user(User::TIPO_ADMINISTRADOR);
+        $effectiveDate = today()->addDays(2)->toDateString();
+
+        Livewire::actingAs($payrollAdmin)->test(Inicio::class)
+            ->call('openSection', 'salarios')
+            ->assertSee('Gestión Salarial')
+            ->assertSee('NT-SALARY-CHANGE-01')
+            ->call('showSalaryDetail', $history->id)
+            ->assertSee('Detalle salarial')
+            ->assertSee('600.00')
+            ->assertSee('No registrado en la estructura actual')
+            ->call('openSalaryForm')
+            ->set('salaryForm.salario_base', '19500.00')
+            ->set('salaryForm.salario_diario', '650.00')
+            ->set('salaryForm.fecha_efectiva', $effectiveDate)
+            ->set('salaryForm.observaciones', 'Ajuste autorizado')
+            ->call('saveSalaryChange')
+            ->assertHasNoErrors();
+
+        $change = CambioSalarial::query()->sole();
+        $this->assertSame($history->id, $change->historial_trabajador_id);
+        $this->assertSame($payrollAdmin->id, $change->user_id);
+        $this->assertSame('18000.00', $change->salario_base_anterior);
+        $this->assertSame('600.00', $change->salario_diario_anterior);
+        $this->assertSame('19500.00', $change->salario_base_nuevo);
+        $this->assertSame('650.00', $change->salario_diario_nuevo);
+        $this->assertSame($effectiveDate, $change->fecha_efectiva->toDateString());
+        $this->assertSame('Ajuste autorizado', $change->observaciones);
+        $this->assertNotNull($change->created_at);
+        $this->assertSame(1, Trabajador::query()->whereKey($worker->id)->count());
+        $this->assertSame(1, HistorialTrabajador::query()->where('trabajador_id', $worker->id)->count());
+        $this->assertSame('18000.00', $history->fresh()->salario_base);
+        $this->assertSame('600.00', $history->fresh()->salario_diario);
+        $this->assertSame($history->puesto_id, $history->fresh()->puesto_id);
+        $this->assertSame($history->obra_id, $history->fresh()->obra_id);
+        $this->assertSame($history->fecha_inicio->toDateString(), $history->fresh()->fecha_inicio->toDateString());
+        $this->assertNull($history->fresh()->fecha_fin);
+        $this->assertTrue($history->fresh()->activo);
+
+        $this->travelTo(Carbon::parse($effectiveDate));
+        Livewire::actingAs($payrollAdmin)->test(Inicio::class)
+            ->call('openSection', 'salarios')
+            ->call('showSalaryDetail', $history->id)
+            ->assertViewHas('selectedSalaryHistory', function (HistorialTrabajador $salaryHistory) use ($effectiveDate): bool {
+                return $salaryHistory->salario_base_vigente === '19500.00'
+                    && $salaryHistory->salario_diario_vigente === '650.00'
+                    && $salaryHistory->inicio_vigencia_salarial?->toDateString() === $effectiveDate;
+            });
+    }
+
+    public function test_salary_modification_is_limited_to_payroll_administrators(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nt' => 'NT-SALARY-PERMISSIONS']);
+        $history = $worker->historialLaboral()->sole();
+        $payrollConsult = $this->user(User::TIPO_CONSULTA);
+        $otherManagementAdmin = $this->user(User::TIPO_ADMINISTRADOR, 'Sistemas');
+
+        Livewire::actingAs($payrollConsult)->test(Inicio::class)
+            ->call('openSection', 'salarios')
+            ->call('showSalaryDetail', $history->id)
+            ->assertSee('Detalle salarial')
+            ->assertDontSee('Modificar salario')
+            ->call('openSalaryForm')
+            ->assertForbidden();
+
+        $this->assertFalse($payrollConsult->can('create', CambioSalarial::class));
+        $this->assertFalse($otherManagementAdmin->can('viewAny', CambioSalarial::class));
+        $this->assertFalse($otherManagementAdmin->can('create', CambioSalarial::class));
+        $this->assertDatabaseCount('cambios_salariales', 0);
+    }
+
+    public function test_salary_directory_filters_by_labor_status_and_searches_workers(): void
+    {
+        $activeWorker = $this->workerWithActiveHistory([
+            'nt' => 'NT-SALARY-ACTIVE',
+            'nombre' => 'Salario Activo',
+        ]);
+        $terminatedWorker = $this->workerWithTerminatedHistory([
+            'nt' => 'NT-SALARY-TERMINATED',
+            'nombre' => 'Salario Baja',
+        ]);
+
+        $directory = Livewire::actingAs($this->user())->test(Inicio::class)
+            ->call('openSection', 'salarios')
+            ->assertSee('NT-SALARY-ACTIVE')
+            ->assertDontSee('NT-SALARY-TERMINATED')
+            ->set('salaryStatus', 'bajas')
+            ->assertSee('NT-SALARY-TERMINATED')
+            ->assertDontSee('NT-SALARY-ACTIVE')
+            ->set('salaryStatus', 'todos')
+            ->assertSee('NT-SALARY-ACTIVE')
+            ->assertSee('NT-SALARY-TERMINATED')
+            ->set('search', 'NT-SALARY-ACTIVE')
+            ->assertSee('Salario Activo')
+            ->assertDontSee('Salario Baja');
+
+        $this->assertSame(1, Trabajador::query()->whereKey($activeWorker->id)->count());
+        $this->assertSame(1, Trabajador::query()->whereKey($terminatedWorker->id)->count());
+    }
+
+    public function test_current_salary_uses_latest_change_effective_on_or_before_today(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nt' => 'NT-SALARY-LATEST']);
+        $history = $worker->historialLaboral()->sole();
+        $payrollAdmin = $this->user(User::TIPO_ADMINISTRADOR);
+
+        $history->cambiosSalariales()->create([
+            'user_id' => $payrollAdmin->id,
+            'salario_base_anterior' => '18000.00',
+            'salario_diario_anterior' => '600.00',
+            'salario_base_nuevo' => '18600.00',
+            'salario_diario_nuevo' => '620.00',
+            'fecha_efectiva' => today()->subDay()->toDateString(),
+        ]);
+        $history->cambiosSalariales()->create([
+            'user_id' => $payrollAdmin->id,
+            'salario_base_anterior' => '18600.00',
+            'salario_diario_anterior' => '620.00',
+            'salario_base_nuevo' => '19200.00',
+            'salario_diario_nuevo' => '640.00',
+            'fecha_efectiva' => today()->toDateString(),
+        ]);
+
+        Livewire::actingAs($this->user())->test(Inicio::class)
+            ->call('openSection', 'salarios')
+            ->call('showSalaryDetail', $history->id)
+            ->assertViewHas('selectedSalaryHistory', fn (HistorialTrabajador $salaryHistory): bool => $salaryHistory->salario_base_vigente === '19200.00'
+                    && $salaryHistory->salario_diario_vigente === '640.00'
+            );
+    }
+
+    public function test_salary_change_rejects_negative_or_empty_amounts(): void
+    {
+        $worker = $this->workerWithActiveHistory(['nt' => 'NT-SALARY-INVALID']);
+        $history = $worker->historialLaboral()->sole();
+
+        Livewire::actingAs($this->user(User::TIPO_ADMINISTRADOR))->test(Inicio::class)
+            ->call('openSection', 'salarios')
+            ->call('showSalaryDetail', $history->id)
+            ->call('openSalaryForm')
+            ->set('salaryForm.salario_base', '-1')
+            ->set('salaryForm.salario_diario', '')
+            ->set('salaryForm.fecha_efectiva', today()->toDateString())
+            ->call('saveSalaryChange')
+            ->assertHasErrors([
+                'salaryForm.salario_base' => 'min',
+                'salaryForm.salario_diario' => 'required',
+            ]);
+
+        $this->assertDatabaseCount('cambios_salariales', 0);
+    }
+
     public function test_salary_is_not_loaded_or_shown_without_history_view_permission(): void
     {
         $this->workerWithActiveHistory([
@@ -381,8 +542,7 @@ class NominasTest extends TestCase
             ->assertSee('Salario Oculto')
             ->assertDontSee('Salario diario')
             ->assertDontSee('888.88')
-            ->assertViewHas('workers', fn ($workers): bool =>
-                ! array_key_exists('salario_diario', $workers->items()[0]->getAttributes())
+            ->assertViewHas('workers', fn ($workers): bool => ! array_key_exists('salario_diario', $workers->items()[0]->getAttributes())
             );
     }
 

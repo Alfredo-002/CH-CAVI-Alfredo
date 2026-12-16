@@ -66,6 +66,23 @@
                     @endforeach
                 @endcan
 
+                @can('viewAny', App\Models\CambioSalarial::class)
+                    <button
+                        type="button"
+                        wire:click="openSection('salarios')"
+                        class="{{ $section === 'salarios'
+                            ? 'flex w-full items-center gap-3 rounded-xl bg-red-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-md shadow-red-900/15'
+                            : 'flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-900' }}"
+                    >
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg {{ $section === 'salarios' ? 'bg-white/10' : 'bg-slate-100' }}">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 2v20m5-15H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                            </svg>
+                        </span>
+                        Gestión Salarial
+                    </button>
+                @endcan
+
                 @can('viewAny', App\Models\Incapacidad::class)
                     @can('viewAny', App\Models\Trabajador::class)
                         @foreach ([
@@ -302,6 +319,163 @@
                         </div>
                         <div class="border-t border-slate-100 px-5 py-4">{{ $workers->links() }}</div>
                     </section>
+                @endif
+
+                @if ($section === 'salarios' && $salaryWorkers)
+                    @if ($selectedSalaryHistory)
+                        @php
+                            $salaryWorker = $selectedSalaryHistory->trabajador;
+                        @endphp
+                        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">Gestión Salarial</p>
+                                <h1 class="mt-1 text-3xl font-black text-slate-950">Detalle salarial</h1>
+                                <p class="mt-2 text-sm text-slate-600">
+                                    {{ trim(implode(' ', array_filter([$salaryWorker?->nombre, $salaryWorker?->apellido_paterno, $salaryWorker?->apellido_materno]))) }}
+                                    · NT {{ $salaryWorker?->nt ?? '—' }}
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-3">
+                                <button type="button" wire:click="closeSalaryDetail" class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Volver al directorio</button>
+                                @if ($canModifySalary && $selectedSalaryHistory->estaVigente())
+                                    <button type="button" wire:click="openSalaryForm" class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-red-950">Modificar salario</button>
+                                @endif
+                            </div>
+                        </div>
+
+                        <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+                            <h2 class="text-lg font-black text-slate-950">Información laboral y salarial vigente</h2>
+                            <dl class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Puesto</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->puesto?->nombre ?? '—' }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Departamento</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->departamento?->nombre ?? '—' }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Gerencia</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->gerencia?->nombre ?? '—' }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Gerencia organizacional</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->gerenciaTrabajador?->nombre ?? '—' }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Obra</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->obra?->nombre ?? '—' }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Salario base</dt><dd class="mt-1 font-semibold text-slate-900">${{ number_format((float) $selectedSalaryHistory->salario_base_vigente, 2) }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Salario diario</dt><dd class="mt-1 font-semibold text-slate-900">${{ number_format((float) $selectedSalaryHistory->salario_diario_vigente, 2) }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">SDI</dt><dd class="mt-1 font-semibold text-slate-500">No registrado en la estructura actual</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">SBC</dt><dd class="mt-1 font-semibold text-slate-500">No registrado en la estructura actual</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Salario mensual</dt><dd class="mt-1 font-semibold text-slate-500">No calculable con los datos disponibles</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Registro patronal</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->registro_patronal ?? '—' }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Inicio de vigencia salarial</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->inicio_vigencia_salarial?->format('d/m/Y') ?? '—' }}</dd></div>
+                                <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-400">Término del historial laboral</dt><dd class="mt-1 font-semibold text-slate-900">{{ $selectedSalaryHistory->fecha_fin?->format('d/m/Y') ?? 'Sin término' }}</dd></div>
+                            </dl>
+                        </section>
+
+                        @if ($showSalaryForm && $canModifySalary)
+                            <section class="rounded-2xl border border-red-100 bg-white p-5 shadow-sm sm:p-6">
+                                <div>
+                                    <h2 class="text-lg font-black text-slate-950">Modificar salario</h2>
+                                    <p class="mt-1 text-sm text-slate-500">
+                                        Salario anterior: base ${{ number_format((float) $selectedSalaryHistory->salario_base_vigente, 2) }}
+                                        · diario ${{ number_format((float) $selectedSalaryHistory->salario_diario_vigente, 2) }}.
+                                        El registro laboral no será modificado.
+                                    </p>
+                                </div>
+                                <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                                    <label class="text-sm font-semibold text-slate-700">
+                                        Nuevo salario base *
+                                        <input type="number" min="0" step="0.01" wire:model="salaryForm.salario_base" class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm">
+                                        @error('salaryForm.salario_base')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                    </label>
+                                    <label class="text-sm font-semibold text-slate-700">
+                                        Nuevo salario diario *
+                                        <input type="number" min="0" step="0.01" wire:model="salaryForm.salario_diario" class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm">
+                                        @error('salaryForm.salario_diario')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                    </label>
+                                    <label class="text-sm font-semibold text-slate-700">
+                                        Fecha efectiva *
+                                        <input type="date" wire:model="salaryForm.fecha_efectiva" class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm">
+                                        @error('salaryForm.fecha_efectiva')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                    </label>
+                                    <label class="text-sm font-semibold text-slate-700 sm:col-span-2">
+                                        Motivo u observaciones
+                                        <textarea wire:model="salaryForm.observaciones" rows="3" maxlength="2000" class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm"></textarea>
+                                        @error('salaryForm.observaciones')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                    </label>
+                                </div>
+                                <div class="mt-5 flex flex-wrap gap-3">
+                                    <button type="button" wire:click="saveSalaryChange" wire:confirm="¿Confirmas el registro de este cambio salarial? El movimiento quedará en el historial y no podrá eliminarse desde la interfaz." class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-red-950">Confirmar cambio salarial</button>
+                                    <button type="button" wire:click="cancelSalaryForm" class="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+                                </div>
+                            </section>
+                        @endif
+
+                        <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                            <div class="border-b border-slate-100 px-5 py-4 sm:px-6">
+                                <h2 class="text-lg font-black text-slate-950">Historial de salarios</h2>
+                                <p class="mt-1 text-sm text-slate-500">Cambios ordenados por fecha efectiva, del más reciente al más antiguo.</p>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                        <tr><th class="px-5 py-4">Salario base anterior</th><th class="px-5 py-4">Salario diario anterior</th><th class="px-5 py-4">Salario base nuevo</th><th class="px-5 py-4">Salario diario nuevo</th><th class="px-5 py-4">Fecha efectiva</th><th class="px-5 py-4">Fecha de registro</th><th class="px-5 py-4">Registró</th><th class="px-5 py-4">Observaciones</th></tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        @forelse ($salaryChanges as $change)
+                                            <tr wire:key="salary-change-{{ $change->id }}">
+                                                <td class="whitespace-nowrap px-5 py-4">${{ number_format((float) $change->salario_base_anterior, 2) }}</td>
+                                                <td class="whitespace-nowrap px-5 py-4">${{ number_format((float) $change->salario_diario_anterior, 2) }}</td>
+                                                <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">${{ number_format((float) $change->salario_base_nuevo, 2) }}</td>
+                                                <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">${{ number_format((float) $change->salario_diario_nuevo, 2) }}</td>
+                                                <td class="whitespace-nowrap px-5 py-4">{{ $change->fecha_efectiva?->format('d/m/Y') }}</td>
+                                                <td class="whitespace-nowrap px-5 py-4">{{ $change->created_at?->format('d/m/Y H:i') }}</td>
+                                                <td class="px-5 py-4">{{ $change->usuario?->name ?? '—' }}</td>
+                                                <td class="px-5 py-4">{{ $change->observaciones ?: '—' }}</td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="8" class="px-5 py-10 text-center text-sm text-slate-500">No hay modificaciones salariales registradas.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    @else
+                        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-800">Nóminas</p>
+                                <h1 class="mt-1 text-3xl font-black text-slate-950">Gestión Salarial</h1>
+                                <p class="mt-2 text-sm text-slate-600">Consulta salarios vigentes y el historial de cada trabajador.</p>
+                            </div>
+                            <label class="flex items-center gap-3 text-sm font-medium text-slate-600">
+                                Estado laboral
+                                <select wire:model.live="salaryStatus" class="rounded-lg border-slate-200 bg-white px-3 py-2 text-sm">
+                                    <option value="activos">Activos</option>
+                                    <option value="bajas">Bajas</option>
+                                    <option value="todos">Todos</option>
+                                </select>
+                            </label>
+                        </div>
+                        <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                            <div class="border-b border-slate-100 p-5">
+                                <input type="search" wire:model.live.debounce.300ms="search" placeholder="Buscar nombre, NT, NSS, CURP, obra o puesto" class="w-full max-w-xl rounded-xl border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                        <tr><th class="px-5 py-4">Nombre</th><th class="px-5 py-4">NT</th><th class="px-5 py-4">Puesto</th><th class="px-5 py-4">Departamento</th><th class="px-5 py-4">Obra</th><th class="px-5 py-4">Salario diario</th><th class="px-5 py-4">Estado</th><th class="px-5 py-4">Acciones</th></tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        @forelse ($salaryWorkers as $history)
+                                            <tr wire:key="salary-directory-{{ $history->id }}" class="hover:bg-slate-50/70">
+                                                <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">{{ $history->trabajador?->nombre }} {{ $history->trabajador?->apellido_paterno }} {{ $history->trabajador?->apellido_materno }}</td>
+                                                <td class="px-5 py-4">{{ $history->trabajador?->nt ?? '—' }}</td>
+                                                <td class="px-5 py-4">{{ $history->puesto?->nombre ?? '—' }}</td>
+                                                <td class="px-5 py-4">{{ $history->departamento?->nombre ?? '—' }}</td>
+                                                <td class="px-5 py-4">{{ $history->obra?->nombre ?? '—' }}</td>
+                                                <td class="whitespace-nowrap px-5 py-4 font-semibold">${{ number_format((float) $history->salario_diario_vigente, 2) }}</td>
+                                                <td class="px-5 py-4"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold {{ $history->estaVigente() ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-600' }}">{{ $history->estaVigente() ? 'Activo' : 'Baja' }}</span></td>
+                                                <td class="px-5 py-4"><button type="button" wire:click="showSalaryDetail({{ $history->id }})" class="rounded-lg bg-red-900 px-3 py-2 text-xs font-bold text-white hover:bg-red-950">Detalle salarial</button></td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="8" class="px-5 py-12 text-center text-sm text-slate-500">No hay trabajadores para los filtros seleccionados.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="border-t border-slate-100 px-5 py-4">{{ $salaryWorkers->links() }}</div>
+                        </section>
+                    @endif
                 @endif
 
                 @if ($section === 'bajas' && $terminatedWorkers)

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
@@ -69,6 +70,11 @@ class HistorialTrabajador extends Model
     public function gerenciaTrabajador(): BelongsTo
     {
         return $this->belongsTo(GerenciaTrabajador::class, 'gerencia_trabajador_id');
+    }
+
+    public function cambiosSalariales(): HasMany
+    {
+        return $this->hasMany(CambioSalarial::class);
     }
 
     public function estaVigente(): bool

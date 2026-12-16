@@ -500,6 +500,7 @@ class TrabajadorExpedienteTest extends TestCase
             ->assertSee('Sombrerete, Zac.')
             ->assertSee('Tipo de sangre')
             ->assertSee(asset('storage/'.$photoPath), false)
+            ->assertSee('this.nextElementSibling.hidden = false', false)
             ->assertDontSee('lugarNacimiento');
 
         Storage::disk('public')->delete($photoPath);
@@ -510,6 +511,48 @@ class TrabajadorExpedienteTest extends TestCase
         $workerWithoutPhoto = Trabajador::factory()->create(['foto_path' => null]);
         Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $workerWithoutPhoto])
             ->assertSee('Sin fotografía');
+    }
+
+    public function test_photo_url_uses_the_application_host_instead_of_the_filesystem_url(): void
+    {
+        Storage::fake('public');
+        $photoPath = 'trabajadores/fotos/worker.jpg';
+        Storage::disk('public')->put($photoPath, 'photo');
+        $worker = Trabajador::factory()->create(['foto_path' => $photoPath]);
+        $user = $this->userWithPermissions(['trabajadores' => ['view']]);
+
+        app('url')->forceRootUrl('https://piic.example.test');
+
+        try {
+            Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+                ->assertSee('http://piic.example.test/storage/'.$photoPath, false)
+                ->assertDontSee('http://localhost/storage/'.$photoPath, false);
+        } finally {
+            app('url')->forceRootUrl(null);
+        }
+    }
+
+    public function test_each_worker_expediente_uses_its_own_photo_path(): void
+    {
+        Storage::fake('public');
+        $firstPhotoPath = 'trabajadores/fotos/first-worker.png';
+        $secondPhotoPath = 'trabajadores/fotos/second-worker.png';
+        Storage::disk('public')->put($firstPhotoPath, 'first photo');
+        Storage::disk('public')->put($secondPhotoPath, 'second photo');
+        $firstWorker = Trabajador::factory()->create(['foto_path' => $firstPhotoPath]);
+        $secondWorker = Trabajador::factory()->create(['foto_path' => $secondPhotoPath]);
+        $user = $this->userWithPermissions(['trabajadores' => ['view']]);
+
+        Storage::disk('public')->assertExists($firstPhotoPath);
+        Storage::disk('public')->assertExists($secondPhotoPath);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $firstWorker])
+            ->assertSee(asset('storage/'.$firstPhotoPath), false)
+            ->assertDontSee(asset('storage/'.$secondPhotoPath), false);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $secondWorker])
+            ->assertSee(asset('storage/'.$secondPhotoPath), false)
+            ->assertDontSee(asset('storage/'.$firstPhotoPath), false);
     }
 
     public function test_authorized_recruitment_can_see_wizard_sections_and_all_related_values(): void
@@ -1082,6 +1125,33 @@ class TrabajadorExpedienteTest extends TestCase
         $this->assertStringStartsWith('trabajadores/fotos/', $newPhotoPath);
         Storage::disk('public')->assertMissing($oldPhotoPath);
         Storage::disk('public')->assertExists($newPhotoPath);
+    }
+
+    public function test_photo_replacement_keeps_shared_old_file_for_the_other_worker(): void
+    {
+        Storage::fake('public');
+        $oldPhotoPath = 'trabajadores/fotos/shared-photo.png';
+        Storage::disk('public')->put($oldPhotoPath, 'old photo');
+        $worker = Trabajador::factory()->create(['foto_path' => $oldPhotoPath]);
+        $otherWorker = Trabajador::factory()->create(['foto_path' => $oldPhotoPath]);
+        $user = $this->userWithPermissions([
+            'trabajadores' => ['view', 'update'],
+        ]);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $worker])
+            ->call('editInformation')
+            ->set('editPhoto', $this->pngUpload())
+            ->call('saveInformation')
+            ->assertHasNoErrors();
+
+        $newPhotoPath = $worker->fresh()->foto_path;
+        $this->assertNotSame($oldPhotoPath, $newPhotoPath);
+        $this->assertSame($oldPhotoPath, $otherWorker->fresh()->foto_path);
+        Storage::disk('public')->assertExists($oldPhotoPath);
+        Storage::disk('public')->assertExists($newPhotoPath);
+
+        Livewire::actingAs($user)->test(Expediente::class, ['trabajador' => $otherWorker])
+            ->assertSee(asset('storage/'.$oldPhotoPath), false);
     }
 
     private function userWithRole(string $role, string $gerencia): User

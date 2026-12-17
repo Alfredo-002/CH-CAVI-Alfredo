@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Livewire\Vacaciones\Inicio;
 use App\Livewire\Trabajadores\Expediente as TrabajadorExpediente;
+use App\Livewire\Vacaciones\Inicio;
 use App\Models\Departamento;
 use App\Models\Gerencia;
-use App\Models\HistorialTrabajador;
+use App\Models\GerenciaTrabajador;
 use App\Models\Obra;
 use App\Models\Puesto;
 use App\Models\TipoUsuarioCh;
@@ -14,7 +14,9 @@ use App\Models\Trabajador;
 use App\Models\User;
 use App\Models\Vacacion;
 use Carbon\Carbon;
+use Database\Seeders\GerenciaSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -41,6 +43,126 @@ class VacacionesTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_consulta_global_can_view_vacations_but_cannot_create_them(): void
+    {
+        $worker = $this->workerWithHistory(['nt' => 'NT-CONSULTA-GLOBAL']);
+        $this->vacacion($worker);
+        $user = $this->user(User::TIPO_CONSULTA, Gerencia::CONSULTA_GLOBAL);
+
+        $this->actingAs($user)->get('/vacaciones')
+            ->assertOk()
+            ->assertSee('NT-CONSULTA-GLOBAL')
+            ->assertDontSee('Nueva vacación');
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('openSection', 'vacaciones')
+            ->assertSee('NT-CONSULTA-GLOBAL')
+            ->call('createVacacion')
+            ->assertForbidden();
+    }
+
+    public function test_worker_search_requires_explicit_choice_for_multiple_matches_and_autoselects_one_match(): void
+    {
+        $first = $this->workerWithHistory([
+            'nt' => 'NT-BUSQUEDA-01',
+            'nombre' => 'Ana María Teresa',
+            'apellido_paterno' => 'López',
+        ]);
+        $second = $this->workerWithHistory([
+            'nt' => 'NT-BUSQUEDA-02',
+            'nombre' => 'Ana',
+            'apellido_paterno' => 'María López',
+        ]);
+        $user = $this->userWithVacationPermissions();
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('createVacacion')
+            ->assertSet('form.fecha_considerada', '')
+            ->assertSet('form.anios_considerados', '')
+            ->assertSet('form.dias_autorizados', '')
+            ->assertSet('form.fecha_inicio', '')
+            ->set('trabajadorSearch', 'Ana López')
+            ->call('buscarTrabajador')
+            ->assertSet('form.trabajador_id', '')
+            ->assertViewHas('workerMatches', fn ($matches): bool => $matches->count() === 2)
+            ->assertSee('NT-BUSQUEDA-01')
+            ->assertSee('NT-BUSQUEDA-02')
+            ->call('seleccionarTrabajador', $second->id)
+            ->assertSet('form.trabajador_id', (string) $second->id)
+            ->set('trabajadorSearch', 'no existe en PIIC')
+            ->call('buscarTrabajador')
+            ->assertSee('No se encontraron trabajadores');
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', 'Teresa')
+            ->call('buscarTrabajador')
+            ->assertSet('form.trabajador_id', (string) $first->id);
+    }
+
+    public function test_worker_autofill_uses_current_history_and_switching_worker_clears_pending_dates(): void
+    {
+        $worker = $this->workerWithHistory([
+            'nt' => 'NT-AUTOLLENADO',
+            'nombre' => 'María Elena',
+            'apellido_paterno' => 'Díaz',
+            'lugar_nacimiento' => 'Toluca',
+        ], [
+            'obra_id' => Obra::query()->firstOrCreate(['nombre' => 'Obra Vigente'])->id,
+            'puesto_id' => Puesto::query()->firstOrCreate(['nombre' => 'Puesto Vigente'])->id,
+            'gerencia_trabajador_id' => GerenciaTrabajador::query()
+                ->firstOrCreate(['nombre' => 'Empresa Organizacional'])
+                ->id,
+            'registro_patronal' => 'RP-VIGENTE',
+            'fecha_inicio' => today()->subMonth()->toDateString(),
+        ]);
+        $worker->historialLaboral()->create($this->historyData([
+            'obra_id' => Obra::query()->firstOrCreate(['nombre' => 'Obra Histórica'])->id,
+            'puesto_id' => Puesto::query()->firstOrCreate(['nombre' => 'Puesto Histórico'])->id,
+            'registro_patronal' => 'RP-HISTORICO',
+            'fecha_inicio' => today()->subYears(4)->toDateString(),
+            'fecha_fin' => today()->subYears(3)->toDateString(),
+            'activo' => false,
+        ]));
+        $otherWorker = $this->workerWithHistory([
+            'nt' => 'NT-OTRO',
+            'nombre' => 'Lucía',
+            'apellido_paterno' => 'Torres',
+        ]);
+
+        $component = Livewire::actingAs($this->userWithVacationPermissions())->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', 'María Elena Díaz')
+            ->call('buscarTrabajador')
+            ->assertSet('form.trabajador_id', (string) $worker->id)
+            ->assertSee('NT-AUTOLLENADO')
+            ->assertSee('Puesto Vigente')
+            ->assertSee('Obra Vigente')
+            ->assertSee('RP-VIGENTE')
+            ->assertSee('Toluca')
+            ->assertSee('Empresa Organizacional')
+            ->assertDontSee('Puesto Histórico')
+            ->assertViewHas('fechaIngreso', today()->subYears(4)->toDateTimeString())
+            ->assertSet('form.fecha_considerada', '')
+            ->assertSet('form.anios_considerados', '')
+            ->assertSet('form.dias_autorizados', '')
+            ->set('form.fecha_inicio', today()->addDays(10)->toDateString())
+            ->set('form.fecha_fin', today()->addDays(11)->toDateString())
+            ->set('form.periodos.2.fecha_inicio', today()->addDays(15)->toDateString())
+            ->set('form.dias_cuenta.1', today()->addDays(5)->toDateString())
+            ->set('trabajadorSearch', 'Trabajador sin coincidencia')
+            ->call('buscarTrabajador')
+            ->assertSet('form.trabajador_id', '')
+            ->assertSet('form.fecha_inicio', '')
+            ->set('trabajadorSearch', 'Lucía Torres')
+            ->call('buscarTrabajador')
+            ->assertSet('form.trabajador_id', (string) $otherWorker->id)
+            ->assertSet('form.fecha_inicio', '')
+            ->assertSet('form.fecha_fin', '')
+            ->assertSet('form.periodos.2.fecha_inicio', '')
+            ->assertSet('form.dias_cuenta.1', '');
+    }
+
     public function test_inicio_redirects_ch_vacaciones_and_keeps_existing_gerencia_redirects(): void
     {
         $paths = [
@@ -63,10 +185,10 @@ class VacacionesTest extends TestCase
 
     public function test_gerencia_seeder_contains_ch_vacaciones_idempotently(): void
     {
-        $this->seed(\Database\Seeders\GerenciaSeeder::class);
+        $this->seed(GerenciaSeeder::class);
         $gerencia = Gerencia::query()->where('nombre', 'CH/Vacaciones')->sole();
 
-        $this->seed(\Database\Seeders\GerenciaSeeder::class);
+        $this->seed(GerenciaSeeder::class);
 
         $this->assertSame($gerencia->id, Gerencia::query()->where('nombre', 'CH/Vacaciones')->sole()->id);
     }
@@ -112,8 +234,13 @@ class VacacionesTest extends TestCase
 
         Livewire::actingAs($user)->test(Inicio::class)
             ->call('createVacacion')
+            ->set('trabajadorSearch', 'Ana Activa')
+            ->call('buscarTrabajador')
+            ->assertSet('form.trabajador_id', (string) $activeWorker->id)
             ->assertSee('NT-ACTIVO-01')
-            ->assertDontSee('NT-BAJA-01');
+            ->set('trabajadorSearch', 'Beto Baja')
+            ->call('buscarTrabajador')
+            ->assertSee('No se encontraron trabajadores');
 
         $this->assertTrue($activeHistory->activo);
         $this->assertSame($futureEnd, $activeHistory->fecha_fin->toDateString());
@@ -140,7 +267,9 @@ class VacacionesTest extends TestCase
 
         Livewire::actingAs($this->userWithVacationPermissions())->test(Inicio::class)
             ->call('createVacacion')
-            ->assertSee('NT-DESEMPATE-01');
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->assertSet('form.trabajador_id', (string) $worker->id);
 
         $this->assertTrue($latest->activo);
     }
@@ -305,9 +434,14 @@ class VacacionesTest extends TestCase
 
         Livewire::actingAs($user)->test(Inicio::class)
             ->call('createVacacion')
-            ->set('form.trabajador_id', (string) $worker->id)
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
             ->set('form.fecha_inicio', today()->addDays(11)->toDateString())
             ->set('form.fecha_fin', today()->addDays(14)->toDateString())
+            ->set('form.fecha_regreso', today()->addDays(15)->toDateString())
+            ->set('form.fecha_considerada', today()->toDateString())
+            ->set('form.anios_considerados', '2')
+            ->set('form.dias_autorizados', '4')
             ->set('form.tipo', 'Programada')
             ->assertSee('las fechas seleccionadas se superponen con una incapacidad registrada')
             ->call('saveVacacion')
@@ -344,20 +478,207 @@ class VacacionesTest extends TestCase
             ->call('createVacacion')
             ->assertDontSee('wire:model="form.folio"', false)
             ->assertDontSee('wire:model="form.dias"', false)
+            ->assertSee('wire:model.live="form.fecha_considerada"', false)
+            ->assertSee('wire:model.live="form.anios_considerados"', false)
+            ->assertSee('wire:model.live="form.dias_autorizados"', false)
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
             ->assertSee('NT-CREACION')
-            ->set('form.trabajador_id', (string) $worker->id)
             ->set('form.fecha_inicio', today()->addDays(5)->toDateString())
             ->set('form.fecha_fin', today()->addDays(7)->toDateString())
-            ->assertSet('form.dias', '3')
-            ->assertSee('3 días')
+            ->set('form.fecha_regreso', today()->addDays(8)->toDateString())
+            ->set('form.fecha_considerada', today()->toDateString())
+            ->set('form.anios_considerados', '7')
+            ->set('form.dias_autorizados', '8')
+            ->assertSet('form.dias_autorizados', '8')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['authorized'] === 8 && $summary['periodDaysUsed'] === 3 && $summary['remaining'] === 5
+            )
             ->set('form.tipo', 'Programada')
             ->call('saveVacacion')
             ->assertHasNoErrors();
 
         $vacacion = Vacacion::query()->sole();
         $this->assertSame($worker->id, $vacacion->trabajador_id);
+        $this->assertSame(today()->toDateString(), $vacacion->fecha_considerada->toDateString());
+        $this->assertSame(7, $vacacion->anios_considerados);
+        $this->assertSame(8, $vacacion->dias_autorizados);
         $this->assertMatchesRegularExpression('/^Vacacion\/\d{2}\/\d{2}\/\d{4}$/', $vacacion->folio);
         $this->assertSame('Programada', $vacacion->tipo);
+    }
+
+    public function test_three_vacation_periods_and_individual_days_persist_without_duplicate_records(): void
+    {
+        Carbon::setTestNow('2026-12-01 12:00:00');
+        $worker = $this->workerWithHistory(['nt' => 'NT-TRES-PERIODOS']);
+
+        $component = Livewire::actingAs($this->userWithVacationPermissions())->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->set('form.fecha_inicio', '2026-12-10')
+            ->set('form.fecha_fin', '2026-12-11')
+            ->set('form.fecha_regreso', '2026-12-12')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '0')
+            ->set('form.dias_autorizados', '8')
+            ->set('form.periodos.2.fecha_inicio', '2026-12-15')
+            ->set('form.periodos.2.fecha_fin', '2026-12-16')
+            ->set('form.periodos.2.fecha_regreso', '2026-12-17')
+            ->set('form.periodos.3.fecha_inicio', '2026-12-20')
+            ->set('form.periodos.3.fecha_fin', '2026-12-21')
+            ->set('form.periodos.3.fecha_regreso', '2026-12-22')
+            ->set('form.dias_cuenta.1', '2026-12-08')
+            ->set('form.dias_cuenta.2', '2026-12-18')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['authorized'] === 8
+                    && $summary['periodDaysUsed'] === 6
+                    && $summary['accountDaysUsed'] === 2
+                    && $summary['remaining'] === 0
+            )
+            ->set('form.tipo', 'Programada')
+            ->call('saveVacacion')
+            ->assertHasNoErrors();
+
+        $vacacion = Vacacion::query()->with(['periodos', 'diasCuenta'])->sole();
+        $this->assertSame(2, $vacacion->dias);
+        $this->assertSame('2026-12-12', $vacacion->fecha_regreso->toDateString());
+        $this->assertSame(8, $vacacion->dias_autorizados);
+        $this->assertSame([2, 3], $vacacion->periodos->pluck('numero')->all());
+        $this->assertSame(['2026-12-15', '2026-12-20'], $vacacion->periodos
+            ->map(fn ($period): string => $period->fecha_inicio->toDateString())
+            ->all());
+        $this->assertSame(['2026-12-08', '2026-12-18'], $vacacion->diasCuenta
+            ->map(fn ($day): string => $day->fecha->toDateString())
+            ->all());
+        $this->assertSame([$worker->id, $worker->id], $vacacion->periodos->pluck('trabajador_id')->all());
+        $this->assertSame([$worker->id, $worker->id], $vacacion->diasCuenta->pluck('trabajador_id')->all());
+        $this->assertDatabaseCount('vacaciones', 1);
+        $this->assertDatabaseCount('vacacion_periodos', 2);
+        $this->assertDatabaseCount('vacacion_dias_cuenta', 2);
+
+        $component->call('editVacacion', $vacacion->id)
+            ->assertSet('form.periodos.2.fecha_inicio', '2026-12-15')
+            ->assertSet('form.periodos.3.fecha_regreso', '2026-12-22')
+            ->assertSet('form.dias_cuenta.1', '2026-12-08')
+            ->assertSet('form.dias_cuenta.2', '2026-12-18');
+    }
+
+    public function test_vacation_schedule_rejects_duplicate_days_and_overlapping_periods(): void
+    {
+        Carbon::setTestNow('2026-12-01 12:00:00');
+        $worker = $this->workerWithHistory(['nt' => 'NT-VALIDA-SUPERPUESTOS']);
+        $this->vacacion($worker, [
+            'fecha_inicio' => '2026-12-10',
+            'fecha_fin' => '2026-12-11',
+        ]);
+        $user = $this->userWithVacationPermissions();
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('form.trabajador_id', (string) $worker->id)
+            ->set('form.fecha_inicio', '2026-12-20')
+            ->set('form.fecha_fin', '2026-12-21')
+            ->set('form.fecha_regreso', '2026-12-22')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '1')
+            ->set('form.dias_autorizados', '4')
+            ->set('form.dias_cuenta.1', '2026-12-18')
+            ->set('form.dias_cuenta.2', '2026-12-18')
+            ->set('form.tipo', 'Programada')
+            ->call('saveVacacion')
+            ->assertHasErrors(['form.trabajador_id']);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->set('form.fecha_inicio', '2026-12-20')
+            ->set('form.fecha_fin', '2026-12-21')
+            ->set('form.fecha_regreso', '2026-12-22')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '1')
+            ->set('form.dias_autorizados', '4')
+            ->set('form.dias_cuenta.1', '2026-12-18')
+            ->set('form.dias_cuenta.2', '2026-12-18')
+            ->set('form.tipo', 'Programada')
+            ->call('saveVacacion')
+            ->assertHasErrors(['form.dias_cuenta.2']);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->set('form.fecha_inicio', '2026-12-11')
+            ->set('form.fecha_fin', '2026-12-12')
+            ->set('form.fecha_regreso', '2026-12-13')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '1')
+            ->set('form.dias_autorizados', '2')
+            ->set('form.tipo', 'Programada')
+            ->call('saveVacacion')
+            ->assertHasErrors(['form.fecha_inicio']);
+
+        Livewire::actingAs($user)->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->set('form.fecha_inicio', '2026-12-20')
+            ->set('form.fecha_fin', '2026-12-21')
+            ->set('form.fecha_regreso', '2026-12-22')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '1')
+            ->set('form.dias_autorizados', '3')
+            ->set('form.dias_cuenta.1', '2026-12-20')
+            ->set('form.tipo', 'Programada')
+            ->call('saveVacacion')
+            ->assertHasErrors(['form.dias_cuenta.1']);
+
+        $this->assertDatabaseCount('vacaciones', 1);
+        $this->assertDatabaseCount('vacacion_periodos', 0);
+        $this->assertDatabaseCount('vacacion_dias_cuenta', 0);
+    }
+
+    public function test_account_day_fields_track_remaining_capacity_and_clear_excess_dates(): void
+    {
+        Carbon::setTestNow('2026-12-01 12:00:00');
+        $worker = $this->workerWithHistory(['nt' => 'NT-CAPACIDAD-DINAMICA']);
+
+        $component = Livewire::actingAs($this->userWithVacationPermissions())->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '0')
+            ->set('form.dias_autorizados', '5')
+            ->set('form.fecha_inicio', '2026-12-10')
+            ->set('form.fecha_fin', '2026-12-12')
+            ->set('form.fecha_regreso', '2026-12-13')
+            ->set('form.dias_cuenta.1', '2026-12-14')
+            ->set('form.dias_cuenta.2', '2026-12-15')
+            ->set('form.dias_cuenta.3', '2026-12-16')
+            ->assertSet('form.dias_cuenta.1', '2026-12-14')
+            ->assertSet('form.dias_cuenta.2', '2026-12-15')
+            ->assertSet('form.dias_cuenta.3', '')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['accountDaySlots'] === 2
+                    && $summary['totalUsed'] === 5
+                    && $summary['remaining'] === 0
+            )
+            ->set('form.dias_autorizados', '4')
+            ->assertSet('form.dias_cuenta.1', '2026-12-14')
+            ->assertSet('form.dias_cuenta.2', '')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['accountDaySlots'] === 1
+                    && $summary['accountDaysUsed'] === 1
+                    && $summary['remaining'] === 0
+            )
+            ->set('form.dias_autorizados', '2')
+            ->assertSet('form.dias_cuenta.1', '')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['exceedsAllowance'] && $summary['accountDaySlots'] === 0
+            )
+            ->set('form.tipo', 'Programada')
+            ->call('saveVacacion')
+            ->assertHasErrors(['form.dias_autorizados']);
+
+        $this->assertDatabaseCount('vacaciones', 0);
+        $this->assertDatabaseCount('vacacion_dias_cuenta', 0);
     }
 
     public function test_nonexistent_worker_and_invalid_dates_are_rejected(): void
@@ -368,13 +689,43 @@ class VacacionesTest extends TestCase
             ->set('form.trabajador_id', '999999')
             ->set('form.fecha_inicio', 'fecha-invalida')
             ->set('form.fecha_fin', 'fecha-invalida')
-            ->set('form.dias', '70000')
+            ->set('form.fecha_considerada', 'fecha-invalida')
+            ->set('form.anios_considerados', '-1')
+            ->set('form.dias_autorizados', '0')
             ->set('form.tipo', 'Tipo')
             ->call('saveVacacion')
             ->assertHasErrors([
                 'form.trabajador_id',
                 'form.fecha_inicio',
                 'form.fecha_fin',
+                'form.fecha_considerada',
+                'form.anios_considerados',
+                'form.dias_autorizados',
+            ]);
+
+        $this->assertDatabaseCount('vacaciones', 0);
+    }
+
+    public function test_manual_vacation_fields_require_valid_date_years_and_positive_days(): void
+    {
+        $worker = $this->workerWithHistory(['nt' => 'NT-CAMPOS-MANUALES']);
+
+        Livewire::actingAs($this->userWithVacationPermissions())->test(Inicio::class)
+            ->call('createVacacion')
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->set('form.fecha_inicio', today()->addDays(10)->toDateString())
+            ->set('form.fecha_fin', today()->addDays(11)->toDateString())
+            ->set('form.fecha_regreso', today()->addDays(12)->toDateString())
+            ->set('form.fecha_considerada', 'fecha-invalida')
+            ->set('form.anios_considerados', '-1')
+            ->set('form.dias_autorizados', '0')
+            ->set('form.tipo', 'Programada')
+            ->call('saveVacacion')
+            ->assertHasErrors([
+                'form.fecha_considerada',
+                'form.anios_considerados',
+                'form.dias_autorizados',
             ]);
 
         $this->assertDatabaseCount('vacaciones', 0);
@@ -387,7 +738,8 @@ class VacacionesTest extends TestCase
         Livewire::actingAs($this->userWithVacationPermissions())->test(Inicio::class)
             ->call('openSection', 'vacaciones')
             ->call('createVacacion')
-            ->set('form.trabajador_id', (string) $worker->id)
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
             ->set('form.fecha_inicio', today()->addDays(5)->toDateString())
             ->set('form.fecha_fin', today()->addDays(3)->toDateString())
             ->set('form.tipo', 'Registrada')
@@ -406,12 +758,19 @@ class VacacionesTest extends TestCase
         Livewire::actingAs($user)->test(Inicio::class)
             ->call('openSection', 'vacaciones')
             ->call('createVacacion')
-            ->set('form.trabajador_id', (string) $worker->id)
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
             ->set('form.fecha_inicio', '2026-12-14')
             ->set('form.fecha_fin', '2026-12-20')
-            ->assertSet('form.dias', '7')
-            ->set('form.dias', '10')
-            ->assertSet('form.dias', '7')
+            ->set('form.fecha_regreso', '2026-12-21')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '5')
+            ->set('form.dias_autorizados', '8')
+            ->assertSet('form.dias_autorizados', '8')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['periodDaysUsed'] === 7 && $summary['remaining'] === 1
+            )
+            ->set('form.dias_autorizados', '10')
+            ->assertSet('form.dias_autorizados', '10')
             ->set('form.tipo', 'Programada')
             ->call('saveVacacion')
             ->assertHasNoErrors();
@@ -421,24 +780,32 @@ class VacacionesTest extends TestCase
             'fecha_inicio' => '2026-12-14 00:00:00',
             'fecha_fin' => '2026-12-20 00:00:00',
             'dias' => 7,
+            'dias_autorizados' => 10,
         ]);
 
         Livewire::actingAs($user)->test(Inicio::class)
             ->call('openSection', 'vacaciones')
             ->call('createVacacion')
-            ->set('form.trabajador_id', (string) $worker->id)
-            ->set('form.fecha_inicio', '2026-12-14')
-            ->set('form.fecha_fin', '2026-12-14')
-            ->assertSet('form.dias', '1')
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
+            ->set('form.fecha_inicio', '2026-12-22')
+            ->set('form.fecha_fin', '2026-12-22')
+            ->set('form.fecha_regreso', '2026-12-23')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '5')
+            ->set('form.dias_autorizados', '1')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['periodDaysUsed'] === 1 && $summary['remaining'] === 0
+            )
             ->set('form.tipo', 'Programada')
             ->call('saveVacacion')
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('vacaciones', [
             'trabajador_id' => $worker->id,
-            'fecha_inicio' => '2026-12-14 00:00:00',
-            'fecha_fin' => '2026-12-14 00:00:00',
+            'fecha_inicio' => '2026-12-22 00:00:00',
+            'fecha_fin' => '2026-12-22 00:00:00',
             'dias' => 1,
+            'dias_autorizados' => 1,
         ]);
     }
 
@@ -453,11 +820,18 @@ class VacacionesTest extends TestCase
 
         Livewire::actingAs($this->userWithVacationPermissions())->test(Inicio::class)
             ->call('editVacacion', $vacacion->id)
-            ->assertSet('form.dias', '7')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '4')
+            ->set('form.dias_autorizados', '7')
+            ->assertSet('form.dias_autorizados', '7')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['periodDaysUsed'] === 7)
             ->set('form.fecha_fin', '2026-12-18')
-            ->assertSet('form.dias', '5')
+            ->set('form.fecha_regreso', '2026-12-19')
+            ->assertSet('form.dias_autorizados', '7')
             ->set('form.fecha_inicio', '2026-12-15')
-            ->assertSet('form.dias', '4')
+            ->assertSet('form.dias_autorizados', '7')
+            ->assertViewHas('daySummary', fn (array $summary): bool => $summary['periodDaysUsed'] === 4 && $summary['remaining'] === 3
+            )
             ->call('saveVacacion')
             ->assertHasNoErrors();
 
@@ -466,6 +840,7 @@ class VacacionesTest extends TestCase
             'fecha_inicio' => '2026-12-15 00:00:00',
             'fecha_fin' => '2026-12-18 00:00:00',
             'dias' => 4,
+            'dias_autorizados' => 7,
         ]);
     }
 
@@ -500,6 +875,31 @@ class VacacionesTest extends TestCase
             'fecha_inicio' => '2026-12-14 00:00:00',
             'fecha_fin' => '2026-12-18 00:00:00',
             'dias' => 5,
+        ]);
+    }
+
+    public function test_api_rejects_vacation_periods_that_exceed_the_manually_authorized_days(): void
+    {
+        Carbon::setTestNow('2026-12-01 12:00:00');
+        $worker = $this->workerWithHistory();
+        $user = $this->userWithVacationPermissions();
+
+        $created = $this->actingAs($user)->postJson('/api/vacaciones', [
+            'trabajador_id' => $worker->id,
+            'fecha_inicio' => '2026-12-14',
+            'fecha_fin' => '2026-12-16',
+            'tipo' => 'Programada',
+            'dias_autorizados' => 3,
+        ])->assertCreated();
+
+        $this->patchJson('/api/vacaciones/'.$created->json('id'), [
+            'dias_autorizados' => 2,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['dias_autorizados']);
+
+        $this->assertDatabaseHas('vacaciones', [
+            'id' => $created->json('id'),
+            'dias_autorizados' => 3,
         ]);
     }
 
@@ -546,9 +946,14 @@ class VacacionesTest extends TestCase
         Livewire::actingAs($user)->test(Inicio::class)
             ->call('openSection', 'vacaciones')
             ->call('createVacacion')
-            ->set('form.trabajador_id', (string) $worker->id)
+            ->set('trabajadorSearch', $worker->nombre)
+            ->call('buscarTrabajador')
             ->set('form.fecha_inicio', '2026-12-15')
             ->set('form.fecha_fin', '2026-12-20')
+            ->set('form.fecha_regreso', '2026-12-21')
+            ->set('form.fecha_considerada', '2026-12-01')
+            ->set('form.anios_considerados', '2')
+            ->set('form.dias_autorizados', '6')
             ->set('form.tipo', 'Programada')
             ->call('saveVacacion')
             ->assertHasNoErrors();
@@ -560,8 +965,8 @@ class VacacionesTest extends TestCase
 
         $apiCreated = $this->actingAs($user)->postJson('/api/vacaciones', [
             'trabajador_id' => $worker->id,
-            'fecha_inicio' => '2026-12-15',
-            'fecha_fin' => '2026-12-20',
+            'fecha_inicio' => '2026-12-22',
+            'fecha_fin' => '2026-12-25',
             'dias' => 6,
             'tipo' => 'Programada',
             'folio' => 'FOLIO-MANIPULADO',
@@ -575,8 +980,8 @@ class VacacionesTest extends TestCase
 
         $this->postJson('/api/vacaciones', [
             'trabajador_id' => $worker->id,
-            'fecha_inicio' => '2026-12-15',
-            'fecha_fin' => '2026-12-20',
+            'fecha_inicio' => '2026-12-28',
+            'fecha_fin' => '2026-12-30',
             'dias' => 6,
             'tipo' => 'Programada',
             'folio' => 'FOLIO-MANIPULADO',
@@ -652,8 +1057,7 @@ class VacacionesTest extends TestCase
             ->assertDontSee('NT-CURSO')
             ->assertDontSee('Editar')
             ->assertDontSee('Eliminar')
-            ->assertViewHas('historialVacaciones', fn ($results): bool =>
-                $results->total() === 1 && $results->first()->id === $historic->id
+            ->assertViewHas('historialVacaciones', fn ($results): bool => $results->total() === 1 && $results->first()->id === $historic->id
             );
 
         Livewire::actingAs($user)->test(Inicio::class)
@@ -691,7 +1095,7 @@ class VacacionesTest extends TestCase
         $this->deleteJson("/api/vacaciones/{$historic->id}")->assertForbidden();
 
         $this->assertDatabaseHas('vacaciones', ['id' => $historic->id]);
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('vacaciones_historicas'));
+        $this->assertFalse(Schema::hasTable('vacaciones_historicas'));
         $this->assertFalse($user->can('update', $historic));
         $this->assertFalse($user->can('delete', $historic));
         $this->assertTrue($user->can('update', $upcoming));

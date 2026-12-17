@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Domicilio;
+use App\Models\Empresa;
 use App\Models\Gerencia;
 use App\Models\LugarNacimiento;
 use App\Models\Parentesco;
@@ -77,7 +78,9 @@ class ApiCrudSmokeTest extends TestCase
         $created = $this->postJson('/api/trabajadores', $payload)
             ->assertCreated()
             ->assertJsonPath('lugar_nacimiento', 'Sombrerete, Zac.')
-            ->assertJsonPath('tipo_sangre.id', $tipoSangre->id);
+            ->assertJsonPath('tipo_sangre.id', $tipoSangre->id)
+            ->assertJsonPath('empresa.id', $payload['empresa_id'])
+            ->assertJsonPath('empresa.rfc', 'CSO020520748');
 
         $trabajador = Trabajador::query()->findOrFail($created->json('id'));
         $this->getJson('/api/trabajadores')
@@ -133,6 +136,7 @@ class ApiCrudSmokeTest extends TestCase
                 'fecha_nacimiento',
                 'lugar_nacimiento',
                 'tipo_sangre_id',
+                'empresa_id',
             ]);
 
         $tipoSangre = TipoSangre::query()->create(['nombre' => 'O+']);
@@ -425,6 +429,13 @@ class ApiCrudSmokeTest extends TestCase
             'fecha_nacimiento' => '1990-01-01',
             'lugar_nacimiento' => 'Sombrerete, Zac.',
             'tipo_sangre_id' => $tipoSangre->id,
+            'empresa_id' => Empresa::query()->firstOrCreate(
+                ['rfc' => 'CSO020520748'],
+                [
+                    'razon_social' => 'Cavi de Sombrerete S.A. de C.V.',
+                    'dom_fiscal' => 'Domicilio de prueba',
+                ],
+            )->id,
         ];
     }
 }

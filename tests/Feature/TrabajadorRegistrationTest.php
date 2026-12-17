@@ -6,6 +6,7 @@ use App\Livewire\Admin\Usuarios as AdminUsuarios;
 use App\Livewire\Trabajadores\HistorialLaboral as HistorialLaboralComponent;
 use App\Livewire\Trabajadores\Index;
 use App\Models\Departamento;
+use App\Models\Empresa;
 use App\Models\EstadoCivil;
 use App\Models\Gerencia;
 use App\Models\GerenciaTrabajador;
@@ -16,6 +17,7 @@ use App\Models\TipoSangre;
 use App\Models\TipoUsuarioCh;
 use App\Models\Trabajador;
 use App\Models\User;
+use Database\Seeders\EmpresaSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -53,6 +55,11 @@ class TrabajadorRegistrationTest extends TestCase
 
         $this->assertSame('NT-WIZ-01', $trabajador->nt);
         $this->assertSame('ABCD900101HCHRRR01', $trabajador->curp);
+        $this->assertNotNull($trabajador->empresa_id);
+        $this->assertSame(
+            $trabajador->empresa_id,
+            $trabajador->empresa->trabajadores()->whereKey($trabajador->id)->value('empresa_id'),
+        );
         $this->assertSame('6141234567', $trabajador->informacionPersonal->celular);
         $this->assertSame('Calle Primera 123', $trabajador->domicilio->direccion);
         $this->assertSame(1, $trabajador->contactosEmergencia->count());
@@ -61,6 +68,7 @@ class TrabajadorRegistrationTest extends TestCase
         $this->assertSame('Nóminas', $trabajador->historialLaboral->sole()->gerenciaTrabajador->nombre);
         $this->assertNull($trabajador->historialLaboral->sole()->gerencia_id);
         $this->assertNull($trabajador->historialLaboral->sole()->fecha_fin);
+        $this->assertTrue($trabajador->historialLaboral->sole()->activo);
         $this->assertDatabaseCount('contratos', 0);
 
         $this->assertSame(0, $trabajador->vacaciones()->count());
@@ -116,7 +124,9 @@ class TrabajadorRegistrationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('trabajadores.expediente', $worker))
             ->assertOk()
-            ->assertSee(asset('storage/'.$worker->foto_path), false);
+            ->assertSee(asset('storage/'.$worker->foto_path), false)
+            ->assertSee('Cavi de Sombrerete S.A. de C.V.')
+            ->assertSee('CSO020520748');
     }
 
     public function test_wizard_can_register_without_dependents(): void
@@ -367,6 +377,63 @@ class TrabajadorRegistrationTest extends TestCase
         $this->assertSame([], Storage::disk('public')->allFiles('trabajadores/fotos'));
     }
 
+    public function test_company_seeder_is_idempotent_and_initial_registration_forces_active_history(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $this->seed(EmpresaSeeder::class);
+        $this->seed(EmpresaSeeder::class);
+
+        $this->assertDatabaseCount('empresas', 3);
+        $this->assertDatabaseHas('empresas', [
+            'razon_social' => 'Cavi de Sombrerete S.A. de C.V.',
+            'rfc' => 'CSO020520748',
+            'dom_fiscal' => 'Calle Benemérito de las Américas No. 137, Col. López Mateos, Sombrerete, Zac.',
+        ]);
+        $this->assertDatabaseHas('empresas', [
+            'razon_social' => 'Montajes y Estructuras de Zacatecas S.A. de C.V.',
+            'rfc' => 'MEZ050520JD8',
+            'dom_fiscal' => 'Calle Benemérito de las Américas No. 137, Col. López Mateos, Sombrerete, Zac.',
+        ]);
+        $this->assertDatabaseHas('empresas', [
+            'razon_social' => 'Concretos Cavi S.A. de C.V.',
+            'rfc' => 'CCA1402191X8',
+            'dom_fiscal' => 'Calle Benemérito de las Américas No. 137, Col. López Mateos, Sombrerete, Zac.',
+        ]);
+
+        $component = $this->validWizard($this->centralAdmin(), 0, '71')
+            ->set('historial.activo', false);
+
+        $component->call('registerWorker')->assertHasNoErrors();
+
+        $trabajador = Trabajador::query()->sole();
+        $this->assertTrue($trabajador->historialLaboral()->sole()->activo);
+        $this->assertSame('Activo', $trabajador->historialLaboral()->sole()->estado_vigencia);
+    }
+
+    public function test_registration_starts_without_a_company_and_rejects_nonexistent_companies(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $admin = $this->centralAdmin();
+
+        Livewire::actingAs($admin)->test(Index::class)
+            ->call('startNewWorker')
+            ->assertSet('form.empresa_id', '')
+            ->assertSee('Empresa correspondiente')
+            ->assertSee('Cavi de Sombrerete S.A. de C.V.')
+            ->assertSee('Montajes y Estructuras de Zacatecas S.A. de C.V.')
+            ->assertSee('Concretos Cavi S.A. de C.V.')
+            ->assertDontSee('Situación laboral activa');
+
+        $this->validWizard($admin, 0, '72')
+            ->set('form.empresa_id', 999999)
+            ->call('registerWorker')
+            ->assertHasErrors(['form.empresa_id']);
+
+        $this->assertDatabaseCount('trabajadors', 0);
+    }
+
     public function test_database_failure_rolls_back_worker_records_and_removes_uploaded_photo(): void
     {
         $this->seed();
@@ -413,6 +480,7 @@ class TrabajadorRegistrationTest extends TestCase
         $departmentId = Departamento::query()->firstOrCreate(['nombre' => 'Producción'])->id;
         $obraId = Obra::query()->firstOrCreate(['nombre' => 'Obra Norte'])->id;
         $puestoId = Puesto::query()->firstOrCreate(['nombre' => 'Operador'])->id;
+        $empresaId = $this->companyId();
 
         $component = Livewire::actingAs($admin)->test(Index::class)
             ->call('startNewWorker')
@@ -427,6 +495,7 @@ class TrabajadorRegistrationTest extends TestCase
             ->set('form.fecha_nacimiento', '1990-01-01')
             ->set('form.lugar_nacimiento', 'Chihuahua, Chih.')
             ->set('form.tipo_sangre_id', $bloodTypeId)
+            ->set('form.empresa_id', $empresaId)
             ->assertSet('form.nt', 'NT-WIZ-'.$suffix)
             ->assertSet('form.nombre', 'Ana')
             ->assertSet('step', 1);
@@ -509,8 +578,20 @@ class TrabajadorRegistrationTest extends TestCase
             ->set('form.fecha_nacimiento', '1990-01-01')
             ->set('form.lugar_nacimiento', 'Chihuahua, Chih.')
             ->set('form.tipo_sangre_id', $bloodTypeId)
+            ->set('form.empresa_id', $this->companyId())
             ->call('nextStep')
             ->assertHasNoErrors();
+    }
+
+    private function companyId(): int
+    {
+        return (int) Empresa::query()->firstOrCreate(
+            ['rfc' => 'CSO020520748'],
+            [
+                'razon_social' => 'Cavi de Sombrerete S.A. de C.V.',
+                'dom_fiscal' => 'Domicilio de prueba',
+            ],
+        )->id;
     }
 
     private function assertInputDisabled(string $html, string $id, bool $expected): void

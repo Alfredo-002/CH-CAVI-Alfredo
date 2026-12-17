@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Departamento;
+use App\Models\Empresa;
 use App\Models\Gerencia;
 use App\Models\GerenciaTrabajador;
 use App\Models\Obra;
@@ -188,6 +189,13 @@ class ApiAuthorizationTest extends TestCase
             'fecha_nacimiento' => '1990-01-01',
             'lugar_nacimiento' => 'Sombrerete, Zac.',
             'tipo_sangre_id' => $tipoSangre->id,
+            'empresa_id' => Empresa::query()->firstOrCreate(
+                ['rfc' => 'CSO020520748'],
+                [
+                    'razon_social' => 'Cavi de Sombrerete S.A. de C.V.',
+                    'dom_fiscal' => 'Domicilio de prueba',
+                ],
+            )->id,
         ];
     }
 }

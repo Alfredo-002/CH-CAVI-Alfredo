@@ -92,7 +92,7 @@ class TrabajadorController extends Controller
         $trabajador = Trabajador::create($request->validated());
 
         return response()->json(
-            $trabajador->load('tipoSangre'),
+            $trabajador->load(['tipoSangre', 'empresa']),
             201
         );
     }
@@ -100,7 +100,7 @@ class TrabajadorController extends Controller
     public function show(Trabajador $trabajador)
     {
         $this->authorize('view', $trabajador);
-        $trabajador->load('tipoSangre');
+        $trabajador->load(['tipoSangre', 'empresa']);
 
         if (auth()->user()?->gerencia?->nombre === \App\Models\Gerencia::CONSULTA_GLOBAL
             && ! auth()->user()->canAccess('datos_personales', 'view')) {

@@ -21,6 +21,9 @@ class UpdateVacacionRequest extends FormRequest
             'fecha_inicio' => ['sometimes', 'required', 'date'],
             'fecha_fin' => ['sometimes', 'required', 'date'],
             'tipo' => ['sometimes', 'required', 'string', 'max:50'],
+            'fecha_considerada' => ['sometimes', 'nullable', 'date'],
+            'anios_considerados' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:65535'],
+            'dias_autorizados' => ['sometimes', 'integer', 'min:1', 'max:65535'],
         ];
     }
 

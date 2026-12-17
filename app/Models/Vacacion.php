@@ -2,9 +2,10 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,10 @@ class Vacacion extends Model
         'trabajador_id',
         'fecha_inicio',
         'fecha_fin',
+        'fecha_regreso',
+        'fecha_considerada',
+        'anios_considerados',
+        'dias_autorizados',
         'dias',
         'tipo',
         'folio',
@@ -27,6 +32,10 @@ class Vacacion extends Model
         return [
             'fecha_inicio' => 'date',
             'fecha_fin' => 'date',
+            'fecha_regreso' => 'date',
+            'fecha_considerada' => 'date',
+            'anios_considerados' => 'integer',
+            'dias_autorizados' => 'integer',
             'dias' => 'integer',
         ];
     }
@@ -54,6 +63,16 @@ class Vacacion extends Model
     public function trabajador(): BelongsTo
     {
         return $this->belongsTo(Trabajador::class);
+    }
+
+    public function periodos(): HasMany
+    {
+        return $this->hasMany(VacacionPeriodo::class)->orderBy('numero');
+    }
+
+    public function diasCuenta(): HasMany
+    {
+        return $this->hasMany(VacacionDiaCuenta::class)->orderBy('numero');
     }
 
     public static function crearConFolio(array $attributes): static

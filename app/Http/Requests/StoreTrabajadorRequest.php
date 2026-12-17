@@ -98,6 +98,12 @@ class StoreTrabajadorRequest extends FormRequest
                 'integer',
                 'exists:tipo_sangres,id',
             ],
+
+            'empresa_id' => [
+                'required',
+                'integer',
+                'exists:empresas,id',
+            ],
         ];
     }
 
@@ -137,6 +143,10 @@ class StoreTrabajadorRequest extends FormRequest
             'tipo_sangre_id.required' => 'El tipo de sangre es obligatorio.',
             'tipo_sangre_id.integer' => 'El tipo de sangre seleccionado no es válido.',
             'tipo_sangre_id.exists' => 'El tipo de sangre seleccionado no existe.',
+
+            'empresa_id.required' => 'La empresa correspondiente es obligatoria.',
+            'empresa_id.integer' => 'La empresa seleccionada no es válida.',
+            'empresa_id.exists' => 'La empresa seleccionada no existe.',
         ];
     }
 

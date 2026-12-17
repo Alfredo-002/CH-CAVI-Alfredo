@@ -118,6 +118,35 @@
                     </div>
 
                     <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                        <div class="md:col-span-2 xl:col-span-3">
+                            <h4 class="text-sm font-bold uppercase tracking-wide text-slate-700">
+                                Empresa
+                            </h4>
+
+                            <label for="empresa_id" class="field-label mt-2">
+                                Empresa correspondiente *
+                            </label>
+
+                            <select
+                                id="empresa_id"
+                                wire:model="form.empresa_id"
+                                required
+                                class="form-input"
+                            >
+                                <option value="">Selecciona...</option>
+
+                                @foreach ($empresas as $empresa)
+                                    <option value="{{ $empresa->id }}">
+                                        {{ $empresa->razon_social }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            @error('form.empresa_id')
+                                <p class="field-error">{{ $message }}</p>
+                            @enderror
+                        </div>
+
                         <div>
                             <label for="nt" class="field-label">
                                 NT *
@@ -1185,16 +1214,6 @@
                                 <p class="field-error">{{ $message }}</p>
                             @enderror
                         </div>
-
-                        <label class="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
-                            <input
-                                type="checkbox"
-                                wire:model="historial.activo"
-                                class="rounded border-slate-300 text-red-900 focus:ring-red-900"
-                            >
-
-                            Situación laboral activa
-                        </label>
                     </div>
                 @else
                     <div>

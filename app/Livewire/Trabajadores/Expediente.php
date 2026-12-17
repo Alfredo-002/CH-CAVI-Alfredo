@@ -563,6 +563,7 @@ class Expediente extends Component
         $canViewPersonalData = auth()->user()->canAccess('datos_personales', 'view');
 
         if ($this->section === 'datos-generales') {
+            $this->trabajador->loadMissing('empresa');
             $details = [
                 'Número de trabajador' => $this->trabajador->nt,
                 'Nombre completo' => trim(implode(' ', array_filter([
@@ -570,6 +571,9 @@ class Expediente extends Component
                     $this->trabajador->apellido_paterno,
                     $this->trabajador->apellido_materno,
                 ]))),
+                'Empresa' => $this->trabajador->empresa?->razon_social ?? 'No registrada',
+                'RFC de empresa' => $this->trabajador->empresa?->rfc ?? 'No registrada',
+                'Domicilio fiscal' => $this->trabajador->empresa?->dom_fiscal ?? 'No registrada',
             ];
             if ($canViewPersonalData) {
                 $details = array_merge($details, [
@@ -765,7 +769,7 @@ class Expediente extends Component
 
     private function loadAuthorizedRelations(): void
     {
-        $relations = ['tipoSangre'];
+        $relations = ['tipoSangre', 'empresa'];
 
         foreach ($this->sectionDefinitions() as $key => $definition) {
             if ($key === 'datos-generales' || ! $this->canViewSection($key)) {

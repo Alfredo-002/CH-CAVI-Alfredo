@@ -9,6 +9,7 @@ use App\Models\Clinico;
 use App\Models\EquipoElectronico;
 use App\Models\EquipoSeguridad;
 use App\Models\Departamento;
+use App\Models\Empresa;
 use App\Models\Gerencia;
 use App\Models\GerenciaTrabajador;
 use App\Models\HistorialTrabajador;
@@ -57,16 +58,23 @@ class ConsultaGlobalTest extends TestCase
     {
         $this->seed();
         $user = $this->consultaGlobalUser();
+        $empresa = Empresa::query()->create([
+            'razon_social' => 'Empresa global de prueba',
+            'rfc' => 'EGP010101ABC',
+            'dom_fiscal' => 'Domicilio fiscal de prueba',
+        ]);
         $worker = Trabajador::factory()->create([
             'nt' => 'NT-GLOBAL-01',
             'nombre' => 'Consulta',
             'apellido_paterno' => 'Global',
+            'empresa_id' => $empresa->id,
         ]);
 
         Livewire::actingAs($user)->test(Inicio::class)
             ->call('openSection', 'trabajadores')
             ->call('setWorkerStatusTab', 'inactivos')
             ->assertSee('NT-GLOBAL-01')
+            ->assertSee('Empresa global de prueba')
             ->assertSee('Ver expediente')
             ->assertSee('Activos')
             ->assertSee('Inactivos / Bajas');
@@ -78,7 +86,16 @@ class ConsultaGlobalTest extends TestCase
             ->assertDontSee('Editar información')
             ->assertDontSee('Agregar registro')
             ->assertDontSee('Guardar cambios')
-            ->assertSee($worker->curp);
+            ->assertSee($worker->curp)
+            ->assertSee('Empresa global de prueba')
+            ->assertSee('EGP010101ABC')
+            ->assertSee('Domicilio fiscal de prueba');
+        $this->actingAs($user)
+            ->get(route('consulta-global.trabajadores.expediente', $worker))
+            ->assertOk()
+            ->assertSee('Empresa global de prueba')
+            ->assertSee('EGP010101ABC')
+            ->assertSee('Domicilio fiscal de prueba');
         $this->actingAs($user)->getJson('/api/trabajadores')
             ->assertOk()
             ->assertJsonPath('data.0.nt', 'NT-GLOBAL-01')
@@ -110,6 +127,7 @@ class ConsultaGlobalTest extends TestCase
             'fecha_nacimiento' => '1990-01-01',
             'lugar_nacimiento' => 'Zacatecas',
             'tipo_sangre_id' => \App\Models\TipoSangre::query()->value('id'),
+            'empresa_id' => $empresa->id,
         ])->assertForbidden();
         $this->actingAs($user)->patchJson("/api/trabajadores/{$worker->id}", [
             'nombre' => 'Cambio no autorizado',

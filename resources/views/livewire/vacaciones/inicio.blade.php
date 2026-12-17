@@ -209,41 +209,170 @@
                                 </div>
                                 <button type="button" wire:click="cancelVacacionForm" class="text-sm font-semibold text-slate-500 hover:text-slate-900">Cancelar</button>
                             </div>
-                            <form wire:submit="saveVacacion" class="grid gap-5 sm:grid-cols-2">
-                                <label class="block text-sm font-semibold text-slate-700 sm:col-span-2">
-                                    Trabajador
-                                    <select wire:model.live="form.trabajador_id" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
-                                        <option value="">Selecciona un trabajador activo</option>
-                                        @foreach ($vacacionWorkers as $worker)
-                                            <option value="{{ $worker->id }}">{{ $worker->nt }} · {{ $worker->nombre }} {{ $worker->apellido_paterno }} {{ $worker->apellido_materno }}</option>
+                            <form wire:submit="saveVacacion" class="space-y-5">
+                                <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                    <h3 class="text-sm font-black uppercase tracking-wide text-red-900">Datos del trabajador</h3>
+                                    <label class="mt-4 block text-sm font-semibold text-slate-700">
+                                        Nombre del trabajador
+                                        <div class="mt-2 flex gap-2">
+                                            <input type="search" wire:model="trabajadorSearch" wire:keydown.enter.prevent="buscarTrabajador" @disabled($vacacionId !== null) placeholder="Nombre y apellidos" class="min-w-0 flex-1 rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
+                                            <button type="button" wire:click="buscarTrabajador" @disabled($vacacionId !== null) aria-label="Buscar trabajador" class="inline-flex items-center justify-center rounded-xl bg-red-900 px-4 text-white shadow-sm transition hover:bg-red-950 disabled:cursor-not-allowed disabled:opacity-50">
+                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke-width="2" /><path stroke-linecap="round" stroke-width="2" d="m16 16 4.5 4.5" /></svg>
+                                            </button>
+                                        </div>
+                                        @error('trabajadorSearch')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                        @error('form.trabajador_id')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                    </label>
+
+                                    @if ($trabajadorSearchPerformed && count($workerMatches) === 0)
+                                        <p role="status" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">No se encontraron trabajadores</p>
+                                    @elseif (count($workerMatches) > 1)
+                                        <ul class="mt-3 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+                                            @foreach ($workerMatches as $match)
+                                                <li wire:key="worker-match-{{ $match->trabajador_id }}">
+                                                    <button type="button" wire:click="seleccionarTrabajador({{ $match->trabajador_id }})" class="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left text-sm hover:bg-red-50">
+                                                        <span class="font-semibold text-slate-900">{{ $match->trabajador?->nombre }} {{ $match->trabajador?->apellido_paterno }} {{ $match->trabajador?->apellido_materno }}</span>
+                                                        <span class="text-slate-500">NT {{ $match->trabajador?->nt ?? 'No registrado' }} · {{ $match->puesto?->nombre ?? 'No registrado' }}</span>
+                                                    </button>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
+
+                                    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        @foreach ([
+                                            'Número de empleado (NT)' => $selectedWorker?->nt,
+                                            'Nombre completo' => $selectedWorker ? trim($selectedWorker->nombre.' '.$selectedWorker->apellido_paterno.' '.$selectedWorker->apellido_materno) : null,
+                                            'Categoría o puesto actual' => $selectedHistory?->puesto?->nombre,
+                                            'Obra actual' => $selectedHistory?->obra?->nombre,
+                                            'Empresa' => null,
+                                            'Gerencia organizacional' => $selectedHistory?->gerenciaTrabajador?->nombre ?? $selectedHistory?->gerencia?->nombre,
+                                            'Registro patronal' => $selectedHistory?->registro_patronal,
+                                            'Lugar de nacimiento' => $selectedWorker?->lugar_nacimiento,
+                                            'Fecha de ingreso' => $fechaIngreso ? \Illuminate\Support\Carbon::parse($fechaIngreso)->format('d/m/Y') : null,
+                                        ] as $label => $value)
+                                            <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                                <p class="text-xs font-bold uppercase tracking-wide text-slate-500">{{ $label }}</p>
+                                                <p class="mt-1 text-sm font-semibold text-slate-900">{{ filled($value) ? $value : 'No registrado' }}</p>
+                                            </div>
                                         @endforeach
-                                    </select>
-                                    @error('form.trabajador_id')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
-                                </label>
-                                <label class="block text-sm font-semibold text-slate-700">
-                                    Fecha inicio
-                                    <input type="date" wire:model.live="form.fecha_inicio" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
-                                    @error('form.fecha_inicio')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
-                                </label>
-                                <label class="block text-sm font-semibold text-slate-700">
-                                    Fecha término
-                                    <input type="date" wire:model.live="form.fecha_fin" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
-                                    @error('form.fecha_fin')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
-                                </label>
-                                <div class="block text-sm font-semibold text-slate-700">
-                                    <span>Días de vacaciones</span>
-                                    <output class="mt-2 block rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-700">
-                                        {{ $form['dias'] !== '' ? $form['dias'].' días' : 'Se calcula al ingresar ambas fechas' }}
-                                    </output>
-                                </div>
-                                <label class="block text-sm font-semibold text-slate-700">
-                                    Tipo
-                                    <input type="text" maxlength="50" wire:model="form.tipo" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
-                                    @error('form.tipo')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
-                                </label>
-                                <div class="flex items-end justify-end gap-3 sm:col-span-2">
+                                    </div>
+                                </section>
+
+                                <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                    <h3 class="text-sm font-black uppercase tracking-wide text-red-900">Datos vacacionales</h3>
+                                    <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                                        <label class="block text-sm font-semibold text-slate-700">
+                                            Fecha considerada para vacaciones
+                                            <input type="date" wire:model.live="form.fecha_considerada" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
+                                            @error('form.fecha_considerada')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                        </label>
+                                        <label class="block text-sm font-semibold text-slate-700">
+                                            Años considerados para vacaciones
+                                            <input type="number" min="0" max="65535" step="1" wire:model.live="form.anios_considerados" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
+                                            @error('form.anios_considerados')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                        </label>
+                                        <label class="block text-sm font-semibold text-slate-700">
+                                            Número de días de vacaciones
+                                            <input type="number" min="1" max="65535" step="1" wire:model.live="form.dias_autorizados" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
+                                            @error('form.dias_autorizados')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                        </label>
+                                    </div>
+                                    <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Total de días introducidos</p>
+                                            <p class="mt-1 text-sm font-semibold text-slate-900">{{ $daySummary['authorized'] }}</p>
+                                        </div>
+                                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Días utilizados en períodos</p>
+                                            <p class="mt-1 text-sm font-semibold text-slate-900">{{ $daySummary['periodDaysUsed'] }}</p>
+                                        </div>
+                                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Días registrados individualmente</p>
+                                            <p class="mt-1 text-sm font-semibold text-slate-900">{{ $daySummary['accountDaysUsed'] }}</p>
+                                        </div>
+                                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Días restantes disponibles</p>
+                                            <p class="mt-1 text-sm font-semibold text-slate-900">{{ $daySummary['remaining'] }}</p>
+                                        </div>
+                                    </div>
+                                    <label class="mt-4 block text-sm font-semibold text-slate-700">
+                                        Tipo
+                                        <input type="text" maxlength="50" wire:model="form.tipo" required class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-red-800 focus:ring-red-800">
+                                        @error('form.tipo')<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                    </label>
+                                </section>
+
+                                <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                    <h3 class="text-sm font-black uppercase tracking-wide text-red-900">Períodos</h3>
+                                    <p class="mt-1 text-xs text-slate-500">Los períodos deben seguir el orden indicado y no superponerse.</p>
+                                    <div class="mt-4 grid gap-4 xl:grid-cols-3">
+                                        @foreach ([1 => 'Primer período', 2 => 'Segundo período', 3 => 'Tercer período'] as $number => $title)
+                                            <fieldset class="rounded-xl border border-slate-200 p-4">
+                                                <legend class="px-2 text-sm font-bold text-slate-800">{{ $title }}</legend>
+                                                @php
+                                                    $periodPrefix = $number === 1 ? 'form.' : 'form.periodos.'.$number.'.';
+                                                    $startField = $periodPrefix.'fecha_inicio';
+                                                    $endField = $periodPrefix.'fecha_fin';
+                                                    $returnField = $periodPrefix.'fecha_regreso';
+                                                @endphp
+                                                <label class="mt-2 block text-xs font-semibold text-slate-600">
+                                                    Del
+                                                    <input type="date" wire:model.live="{{ $startField }}" @required($number === 1) class="mt-1 w-full rounded-lg border-slate-200 text-sm focus:border-red-800 focus:ring-red-800">
+                                                    @error($startField)<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                                </label>
+                                                <label class="mt-3 block text-xs font-semibold text-slate-600">
+                                                    Al
+                                                    <input type="date" wire:model.live="{{ $endField }}" @required($number === 1) class="mt-1 w-full rounded-lg border-slate-200 text-sm focus:border-red-800 focus:ring-red-800">
+                                                    @error($endField)<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                                </label>
+                                                <label class="mt-3 block text-xs font-semibold text-slate-600">
+                                                    Regreso
+                                                    <input type="date" wire:model.live="{{ $returnField }}" @required($number === 1) class="mt-1 w-full rounded-lg border-slate-200 text-sm focus:border-red-800 focus:ring-red-800">
+                                                    @error($returnField)<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                                </label>
+                                                @if ($number === 1)
+                                                    <p class="mt-3 text-xs font-semibold text-slate-500">Días del período: {{ $daySummary['periodDays'][$number] }}</p>
+                                                @else
+                                                    <p class="mt-3 text-xs font-semibold text-slate-500">Días del período: {{ $daySummary['periodDays'][$number] }}</p>
+                                                @endif
+                                            </fieldset>
+                                        @endforeach
+                                    </div>
+                                </section>
+
+                                <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                    <div class="flex flex-wrap items-end justify-between gap-3">
+                                        <div>
+                                            <h3 class="text-sm font-black uppercase tracking-wide text-red-900">Días a cuenta de vacaciones</h3>
+                                            <p class="mt-1 text-xs text-slate-500">Cada fecha se registra una sola vez y no debe estar dentro de un período. Campos disponibles: {{ $daySummary['accountDaySlots'] }}.</p>
+                                        </div>
+                                        <label class="text-xs font-bold uppercase tracking-wide text-slate-500">
+                                            Días a cuenta registrados
+                                            <input type="number" readonly value="{{ $daySummary['accountDaysUsed'] }}" class="mt-1 block w-28 rounded-lg border-slate-200 bg-slate-50 text-sm text-slate-800">
+                                        </label>
+                                    </div>
+                                    <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        @if ($daySummary['accountDaySlots'] > 0)
+                                            @foreach (range(1, $daySummary['accountDaySlots']) as $number)
+                                                <label class="block text-sm font-semibold text-slate-700">
+                                                    Día {{ $number }}
+                                                    <input type="date" wire:model.live="form.dias_cuenta.{{ $number }}" class="mt-1 w-full rounded-lg border-slate-200 text-sm focus:border-red-800 focus:ring-red-800">
+                                                    @error('form.dias_cuenta.'.$number)<span class="mt-1 block text-xs font-medium text-red-700">{{ $message }}</span>@enderror
+                                                </label>
+                                            @endforeach
+                                        @else
+                                            <p class="text-sm text-slate-500 sm:col-span-2 lg:col-span-3">No hay días disponibles para registrar a cuenta.</p>
+                                        @endif
+                                    </div>
+                                    @if ($daySummary['exceedsAllowance'])
+                                        <p role="alert" class="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">Los días utilizados superan el número autorizado. Reduce períodos o días a cuenta antes de guardar.</p>
+                                    @endif
+                                </section>
+
+                                <div class="flex flex-wrap items-end justify-end gap-3">
                                     <button type="button" wire:click="cancelVacacionForm" class="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancelar</button>
-                                    <button type="submit" class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white hover:bg-red-950">Guardar vacación</button>
+                                    <button type="submit" class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white hover:bg-red-950">{{ $vacacionId === null ? 'Guardar vacaciones' : 'Actualizar vacación' }}</button>
                                 </div>
                             </form>
                             @if ($incapacityOverlap)
@@ -265,7 +394,7 @@
                                         @if ($canViewHistorial)<th class="px-5 py-4">Obra</th>@endif
                                         <th class="px-5 py-4">Tipo</th>
                                         <th class="px-5 py-4">Fecha inicio</th>
-                                        <th class="px-5 py-4">Fecha término</th>
+                                        <th class="px-5 py-4">Término, regreso y detalles</th>
                                         <th class="px-5 py-4">Días</th>
                                         <th class="px-5 py-4">Estado</th>
                                         <th class="px-5 py-4">Acciones</th>
@@ -284,7 +413,18 @@
                                             @endif
                                             <td class="px-5 py-4">{{ $vacacion->tipo }}</td>
                                             <td class="px-5 py-4">{{ $vacacion->fecha_inicio->format('d/m/Y') }}</td>
-                                            <td class="px-5 py-4">{{ $vacacion->fecha_fin->format('d/m/Y') }}</td>
+                                            <td class="px-5 py-4">
+                                                <p>{{ $vacacion->fecha_fin->format('d/m/Y') }}</p>
+                                                @if ($vacacion->fecha_regreso)
+                                                    <p class="mt-1 text-xs text-slate-500">Regreso: {{ $vacacion->fecha_regreso->format('d/m/Y') }}</p>
+                                                @endif
+                                                @foreach ($vacacion->periodos as $periodo)
+                                                    <p class="mt-2 text-xs text-slate-600">Período {{ $periodo->numero }}: {{ $periodo->fecha_inicio->format('d/m/Y') }}–{{ $periodo->fecha_fin->format('d/m/Y') }} · Regreso {{ $periodo->fecha_regreso->format('d/m/Y') }}</p>
+                                                @endforeach
+                                                @if ($vacacion->diasCuenta->isNotEmpty())
+                                                    <p class="mt-2 text-xs text-slate-600">Días a cuenta: {{ $vacacion->diasCuenta->map(fn ($dia) => $dia->fecha->format('d/m/Y'))->join(', ') }}</p>
+                                                @endif
+                                            </td>
                                             <td class="px-5 py-4">{{ $vacacion->dias }}</td>
                                             <td class="px-5 py-4">
                                                 <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold {{ $vacacion->estaEnCurso() ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">{{ $vacacion->estado_vigencia }}</span>

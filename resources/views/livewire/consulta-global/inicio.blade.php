@@ -97,7 +97,7 @@
                             <table class="min-w-full divide-y divide-slate-100 text-left text-sm">
                                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                                     <tr>
-                                        <th class="px-3 py-3">NT</th><th class="px-3 py-3">Nombre completo</th><th class="px-3 py-3">Gerencia organizacional</th><th class="px-3 py-3">Departamento</th><th class="px-3 py-3">Puesto</th><th class="px-3 py-3">Obra</th><th class="px-3 py-3">Estado laboral</th><th class="px-3 py-3">Disponibilidad</th><th class="px-3 py-3">Expediente</th>
+                                        <th class="px-3 py-3">NT</th><th class="px-3 py-3">Nombre completo</th><th class="px-3 py-3">Empresa</th><th class="px-3 py-3">Gerencia organizacional</th><th class="px-3 py-3">Departamento</th><th class="px-3 py-3">Puesto</th><th class="px-3 py-3">Obra</th><th class="px-3 py-3">Estado laboral</th><th class="px-3 py-3">Disponibilidad</th><th class="px-3 py-3">Expediente</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -106,6 +106,7 @@
                                         <tr>
                                             <td class="whitespace-nowrap px-3 py-3 font-bold text-slate-800">{{ $worker->nt }}</td>
                                             <td class="whitespace-nowrap px-3 py-3">{{ trim($worker->nombre.' '.$worker->apellido_paterno.' '.$worker->apellido_materno) }}</td>
+                                            <td class="px-3 py-3">{{ $worker->empresa?->razon_social ?? 'No registrada' }}</td>
                                             <td class="px-3 py-3">{{ $history?->gerenciaTrabajador?->nombre ?? '—' }}</td>
                                             <td class="px-3 py-3">{{ $history?->departamento?->nombre ?? '—' }}</td>
                                             <td class="px-3 py-3">{{ $history?->puesto?->nombre ?? '—' }}</td>
@@ -117,7 +118,7 @@
                                             </td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="9" class="px-3 py-8 text-center text-slate-500">{{ $workerStatusTab === 'activos' ? 'No hay trabajadores laboralmente activos.' : 'No hay trabajadores inactivos o dados de baja.' }}</td></tr>
+                                        <tr><td colspan="10" class="px-3 py-8 text-center text-slate-500">{{ $workerStatusTab === 'activos' ? 'No hay trabajadores laboralmente activos.' : 'No hay trabajadores inactivos o dados de baja.' }}</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>

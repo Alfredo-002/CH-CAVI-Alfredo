@@ -133,6 +133,7 @@ class Expediente extends Component
         $recordColumns = $definition['columns'];
 
         if ($this->section === 'datos-generales') {
+            $this->trabajador->loadMissing('empresa');
             $details = [
                 'Número de trabajador' => $this->trabajador->nt,
                 'Nombre completo' => trim(implode(' ', array_filter([
@@ -140,6 +141,9 @@ class Expediente extends Component
                     $this->trabajador->apellido_paterno,
                     $this->trabajador->apellido_materno,
                 ]))),
+                'Empresa' => $this->trabajador->empresa?->razon_social ?? 'No registrada',
+                'RFC de empresa' => $this->trabajador->empresa?->rfc ?? 'No registrada',
+                'Domicilio fiscal' => $this->trabajador->empresa?->dom_fiscal ?? 'No registrada',
             ];
             if ($canViewPersonalData) {
                 $this->trabajador->loadMissing('tipoSangre');

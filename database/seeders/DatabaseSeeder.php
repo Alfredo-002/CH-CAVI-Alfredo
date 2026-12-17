@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             LugarNacimientoSeeder::class,
             ParentescoSeeder::class,
             TipoUsuarioChSeeder::class,
+            EmpresaSeeder::class,
         ]);
     }
 }

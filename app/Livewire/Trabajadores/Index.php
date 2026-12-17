@@ -13,6 +13,7 @@ use App\Models\ContactoEmergencia;
 use App\Models\Departamento;
 use App\Models\DependienteFamiliar;
 use App\Models\Domicilio;
+use App\Models\Empresa;
 use App\Models\EstadoCivil;
 use App\Models\Escolaridad;
 use App\Models\GerenciaTrabajador;
@@ -74,6 +75,7 @@ class Index extends Component
         'lugar_nacimiento' => '',
 
         'tipo_sangre_id' => '',
+        'empresa_id' => '',
         'estado_civil_id' => '',
         'nombre_conyuge' => '',
         'celular' => '',
@@ -279,6 +281,7 @@ class Index extends Component
 
         $this->authorizeRegistrationRelations();
         $this->normalizeConditionalWizardFields();
+        $this->historial['activo'] = true;
 
         $validated = $this->validate(
             $this->registrationRules()
@@ -320,6 +323,7 @@ class Index extends Component
                             'lugar_nacimiento',
 
                             'tipo_sangre_id',
+                            'empresa_id',
                         ]
                     );
 
@@ -699,6 +703,10 @@ class Index extends Component
                     ->orderBy('nombre')
                     ->get(),
 
+                'empresas' => Empresa::query()
+                    ->orderBy('razon_social')
+                    ->get(),
+
                 'spouseFieldsEnabled' => $this->spouseDetailsEnabled(),
                 'licenseTypeEnabled' => $this->hasDrivingLicense(),
                 'currentStudyDetailsEnabled' => $this->currentlyStudying(),
@@ -1005,6 +1013,8 @@ class Index extends Component
                 ->ignore($this->editingId),
         ];
 
+        unset($rules['form.empresa_id']);
+
         return $rules;
     }
 
@@ -1075,6 +1085,7 @@ class Index extends Component
             'lugar_nacimiento' => '',
 
             'tipo_sangre_id' => '',
+            'empresa_id' => '',
             'estado_civil_id' => '',
             'nombre_conyuge' => '',
             'celular' => '',

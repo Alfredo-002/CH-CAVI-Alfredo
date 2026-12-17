@@ -135,6 +135,7 @@ class Inicio extends Component
         if ($this->section === 'trabajadores') {
             $workerQuery = $this->searchWorkers(Trabajador::query())
                 ->with([
+                    'empresa',
                     'historialLaboral' => fn ($query) => $query
                         ->latestEffective()
                         ->with(['gerenciaTrabajador', 'departamento', 'puesto', 'obra']),

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\TrabajadorFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Trabajador extends Model
 {
-    /** @use HasFactory<\Database\Factories\TrabajadorFactory> */
+    /** @use HasFactory<TrabajadorFactory> */
     use HasFactory, SoftDeletes;
 
     protected $table = 'trabajadors';
@@ -30,6 +31,7 @@ class Trabajador extends Model
         'lugar_nacimiento',
 
         'tipo_sangre_id',
+        'empresa_id',
 
         // Fotografía del trabajador.
         'foto_path',
@@ -45,6 +47,11 @@ class Trabajador extends Model
     public function tipoSangre(): BelongsTo
     {
         return $this->belongsTo(TipoSangre::class);
+    }
+
+    public function empresa(): BelongsTo
+    {
+        return $this->belongsTo(Empresa::class);
     }
 
     /*
@@ -97,6 +104,16 @@ class Trabajador extends Model
     public function vacaciones(): HasMany
     {
         return $this->hasMany(Vacacion::class);
+    }
+
+    public function periodosVacacionales(): HasMany
+    {
+        return $this->hasMany(VacacionPeriodo::class);
+    }
+
+    public function diasCuentaVacacionales(): HasMany
+    {
+        return $this->hasMany(VacacionDiaCuenta::class);
     }
 
     public function incapacidades(): HasMany

@@ -43,8 +43,6 @@ class ContratoController extends Controller
 
     public function destroy(Contrato $contrato)
     {
-        $contrato->delete();
-
-        return response()->noContent();
+        abort(405, 'Los contratos históricos no pueden eliminarse.');
     }
 }

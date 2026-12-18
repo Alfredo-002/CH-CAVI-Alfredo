@@ -17,4 +17,9 @@ class Empresa extends Model
     {
         return $this->hasMany(Trabajador::class);
     }
+
+    public function movimientosAfiliatorios(): HasMany
+    {
+        return $this->hasMany(MovimientoAfiliatorio::class);
+    }
 }

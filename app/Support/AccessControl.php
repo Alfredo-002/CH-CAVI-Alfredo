@@ -23,6 +23,7 @@ class AccessControl
             'tipos_usuario',
             'vacaciones',
             'contratos',
+            'movimientos_afiliatorios',
             'incapacidades',
             'psicologias',
             'clinicos',
@@ -67,6 +68,7 @@ class AccessControl
         ],
         'Nóminas' => [
             'contratos',
+            'movimientos_afiliatorios',
             'incapacidades',
         ],
         'Psicología' => [
@@ -105,6 +107,7 @@ class AccessControl
         'tipos_usuario' => 'Tipos de usuario',
         'vacaciones' => 'Vacaciones',
         'contratos' => 'Contratos',
+        'movimientos_afiliatorios' => 'Movimientos afiliatorios',
         'incapacidades' => 'Incapacidades',
         'psicologias' => 'Psicologías',
         'clinicos' => 'Clínicos',

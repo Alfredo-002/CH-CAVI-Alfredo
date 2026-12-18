@@ -10,6 +10,11 @@ class Contrato extends Model
 {
     use SoftDeletes;
 
+    public const TIPOS = [
+        'Indeterminado',
+        'Temporal',
+    ];
+
     protected $table = 'contratos';
 
     protected $fillable = [
@@ -30,5 +35,22 @@ class Contrato extends Model
     public function trabajador(): BelongsTo
     {
         return $this->belongsTo(Trabajador::class);
+    }
+
+    public function getEstadoVigenciaAttribute(): string
+    {
+        if ($this->fecha_inicio === null) {
+            return 'Sin fecha';
+        }
+
+        if ($this->fecha_inicio->gt(today())) {
+            return 'Próximo';
+        }
+
+        if ($this->fecha_termino !== null && $this->fecha_termino->lt(today())) {
+            return 'Vencido';
+        }
+
+        return 'Vigente';
     }
 }

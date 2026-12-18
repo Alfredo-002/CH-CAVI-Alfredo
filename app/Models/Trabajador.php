@@ -101,6 +101,11 @@ class Trabajador extends Model
         return $this->hasMany(Contrato::class);
     }
 
+    public function movimientosAfiliatorios(): HasMany
+    {
+        return $this->hasMany(MovimientoAfiliatorio::class);
+    }
+
     public function vacaciones(): HasMany
     {
         return $this->hasMany(Vacacion::class);

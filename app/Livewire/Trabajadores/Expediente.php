@@ -17,6 +17,7 @@ use App\Models\EppAsignado;
 use App\Models\Escolaridad;
 use App\Models\HistorialTrabajador;
 use App\Models\Incapacidad;
+use App\Models\MovimientoAfiliatorio;
 use App\Models\InformacionPersonal;
 use App\Models\Parentesco;
 use App\Models\Psicologia;
@@ -617,6 +618,9 @@ class Expediente extends Component
             } elseif ($this->section === 'historial-laboral') {
                 $relation->orderByDesc('fecha_inicio')
                     ->orderByDesc('id');
+            } elseif ($this->section === 'movimientos-afiliatorios') {
+                $relation->orderByDesc('fecha_movimiento')
+                    ->orderByDesc('id');
             } else {
                 $relation->orderByDesc('id');
             }
@@ -625,6 +629,10 @@ class Expediente extends Component
                 ? $relation->get()
                 : $relation->paginate(10);
             $recordColumns = $definition['columns'];
+            if ($this->section === 'movimientos-afiliatorios'
+                && ! auth()->user()->can('viewAny', HistorialTrabajador::class)) {
+                unset($recordColumns['Salario']);
+            }
             if ($this->section === 'historial-laboral'
                 && ! auth()->user()->can('viewAny', HistorialTrabajador::class)) {
                 unset($recordColumns['Salario base'], $recordColumns['Salario diario']);
@@ -1035,8 +1043,24 @@ class Expediente extends Component
                     'Tipo' => 'tipo',
                     'Inicio' => 'fecha_inicio',
                     'Término' => 'fecha_termino',
+                    'Vigencia' => 'estado_vigencia',
                 ],
                 'with' => [],
+            ],
+            'movimientos-afiliatorios' => [
+                'label' => 'Movimientos afiliatorios',
+                'model' => MovimientoAfiliatorio::class,
+                'relation' => 'movimientosAfiliatorios',
+                'columns' => [
+                    'Fecha' => 'fecha_movimiento',
+                    'Tipo' => 'tipo',
+                    'Empresa' => 'empresa.razon_social',
+                    'RFC' => 'empresa.rfc',
+                    'Registro patronal' => 'registro_patronal',
+                    'Salario' => 'salario',
+                    'Observaciones' => 'observaciones',
+                ],
+                'with' => ['empresa'],
             ],
             'vacaciones' => [
                 'label' => 'Vacaciones',

@@ -17,7 +17,7 @@ class UpdateContratoRequest extends FormRequest
             'trabajador_id' => ['sometimes', 'required', 'integer', 'exists:trabajadors,id'],
             'tipo' => ['sometimes', 'required', 'string', 'max:50'],
             'fecha_inicio' => ['sometimes', 'required', 'date'],
-            'fecha_termino' => ['sometimes', 'required', 'date'],
+            'fecha_termino' => ['sometimes', 'nullable', 'date', 'after_or_equal:fecha_inicio'],
         ];
     }
 }

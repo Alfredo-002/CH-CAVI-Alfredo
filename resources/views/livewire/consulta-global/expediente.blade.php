@@ -106,7 +106,7 @@
                     </dl>
                 @endif
 
-                @if ($records && in_array($section, ['historial-laboral', 'vacaciones', 'incapacidades', 'contratos', 'cursos', 'sanciones', 'contactos-emergencia', 'escolaridad', 'dependientes-familiares', 'evaluaciones-clinicas', 'evaluaciones-psicologicas', 'equipo-asignado', 'epp-asignado'], true))
+                @if ($records && in_array($section, ['historial-laboral', 'vacaciones', 'incapacidades', 'contratos', 'movimientos-afiliatorios', 'cursos', 'sanciones', 'contactos-emergencia', 'escolaridad', 'dependientes-familiares', 'evaluaciones-clinicas', 'evaluaciones-psicologicas', 'equipo-asignado', 'epp-asignado'], true))
                     <div class="mt-5 space-y-3">
                         @foreach ($records as $record)
                             <article class="rounded-2xl border border-slate-100 bg-slate-50 p-4">

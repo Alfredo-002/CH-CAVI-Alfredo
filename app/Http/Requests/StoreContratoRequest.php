@@ -17,7 +17,7 @@ class StoreContratoRequest extends FormRequest
             'trabajador_id' => ['required', 'integer', 'exists:trabajadors,id'],
             'tipo' => ['required', 'string', 'max:50'],
             'fecha_inicio' => ['required', 'date'],
-            'fecha_termino' => ['required', 'date'],
+            'fecha_termino' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
         ];
     }
 }

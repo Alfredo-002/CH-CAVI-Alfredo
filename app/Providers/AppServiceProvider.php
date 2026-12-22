@@ -19,6 +19,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Livewire's temporary-upload limit is global; component validation keeps each module's own rules.
+        config([
+            'livewire.temporary_file_upload.rules' => ['required', 'file', 'max:20480'],
+        ]);
     }
 }

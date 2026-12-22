@@ -581,6 +581,94 @@
                                     </ol>
                                 @endif
                             </section>
+                        @elseif ($currentSectionKey === 'movimientos-afiliatorios' && auth()->user()->gerencia?->nombre === 'Nóminas')
+                            @if ($records->isEmpty())
+                                <p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
+                                    No hay movimientos afiliatorios registrados
+                                </p>
+                            @else
+                                <div class="space-y-4">
+                                    @foreach ($records as $movement)
+                                        @php
+                                            $badgeClasses = match ($movement->tipo) {
+                                                'Alta' => 'bg-emerald-100 text-emerald-800',
+                                                'Baja' => 'bg-rose-100 text-rose-800',
+                                                default => 'bg-slate-200 text-slate-700',
+                                            };
+                                        @endphp
+                                        <article wire:key="payroll-worker-movement-{{ $movement->id }}" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                            <header class="flex flex-col gap-3 border-b border-slate-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                                            <h3 class="text-lg font-black text-red-950">Movimiento afiliatorio: {{ $movement->tipo }}</h3>
+                                                <span class="inline-flex w-fit rounded-full px-3 py-1 text-xs font-black {{ $badgeClasses }}">
+                                                    {{ $movement->tipo }}
+                                                </span>
+                                            </header>
+                                            <dl class="grid gap-4 p-4 lg:grid-cols-2 sm:p-5">
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-400">NT del trabajador</dt>
+                                                    <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ $trabajador->nt }}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-400">Nombre completo</dt>
+                                                    <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ trim($trabajador->nombre.' '.$trabajador->apellido_paterno.' '.$trabajador->apellido_materno) }}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-400">Empresa</dt>
+                                                    <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ $movement->empresa?->razon_social ?? '—' }}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-400">Registro patronal</dt>
+                                                    <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ $movement->registro_patronal ?: '—' }}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-400">Fecha del movimiento</dt>
+                                                    <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ $movement->fecha_movimiento?->format('d/m/Y') ?? '—' }}</dd>
+                                                </div>
+                                            </dl>
+                                        </article>
+                                    @endforeach
+                                </div>
+                                <div class="mt-5">{{ $records->links() }}</div>
+                            @endif
+                        @elseif ($currentSectionKey === 'contratos' && auth()->user()->gerencia?->nombre === 'Nóminas')
+                            @if ($records->isEmpty())
+                                <p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
+                                    No hay contratos registrados
+                                </p>
+                            @else
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    @foreach ($records as $record)
+                                        <article wire:key="payroll-worker-contract-{{ $record->id }}" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                            <div class="h-1.5 bg-red-900"></div>
+                                            <dl class="grid gap-4 p-5">
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-500">Tipo de contrato</dt>
+                                                    <dd class="mt-1.5 break-words text-sm font-semibold text-slate-900">{{ $record->tipo }}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-500">Fecha de registro</dt>
+                                                    <dd class="mt-1.5 text-sm font-semibold text-slate-900">{{ $record->fecha_registro?->format('d/m/Y') ?? '—' }}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs font-black uppercase tracking-wider text-slate-500">Documento</dt>
+                                                    @if (filled($record->documento_path))
+                                                        <dd class="mt-1.5 text-sm font-semibold text-slate-900">Disponible</dd>
+                                                        @can('view', $record)
+                                                            @can('view', $trabajador)
+                                                                <a href="{{ route('contratos.documento', $record) }}" class="mt-3 inline-flex rounded-lg bg-red-900 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-800">
+                                                                    Descargar PDF
+                                                                </a>
+                                                            @endcan
+                                                        @endcan
+                                                    @else
+                                                        <dd class="mt-1.5 text-sm font-semibold text-slate-500">Sin documento adjunto</dd>
+                                                    @endif
+                                                </div>
+                                            </dl>
+                                        </article>
+                                    @endforeach
+                                </div>
+                            @endif
                         @elseif ($records->isEmpty())
                             <p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
                                 No hay información registrada.

@@ -105,9 +105,8 @@ class TrabajadorWorkflowTest extends TestCase
 
         $contractResponse = $this->postJson('/api/contratos', [
             'trabajador_id' => $workerId,
-            'tipo' => 'Indeterminado',
-            'fecha_inicio' => '2026-01-01',
-            'fecha_termino' => '2026-12-31',
+            'tipo' => 'Obra determinada',
+            'fecha_registro' => '2026-01-01',
         ])->assertCreated()->assertJsonPath('trabajador.id', $workerId);
         $contractId = $contractResponse->json('id');
 

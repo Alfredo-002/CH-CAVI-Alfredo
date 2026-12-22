@@ -15,15 +15,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class Inicio extends Component
 {
     use AuthorizesRequests;
+    use WithFileUploads;
     use WithPagination;
 
     public string $section = 'inicio';
@@ -49,6 +52,9 @@ class Inicio extends Component
     public bool $showAffiliationMovementForm = false;
 
     public ?int $editingContractId = null;
+
+    #[Locked]
+    public ?int $viewingContractId = null;
 
     #[Locked]
     public ?int $returnToExpedienteWorkerId = null;
@@ -78,8 +84,8 @@ class Inicio extends Component
     public array $contractForm = [
         'trabajador_id' => '',
         'tipo' => '',
-        'fecha_inicio' => '',
-        'fecha_termino' => '',
+        'fecha_registro' => '',
+        'documento' => null,
     ];
 
     public array $affiliationMovementForm = [
@@ -88,8 +94,6 @@ class Inicio extends Component
         'tipo' => '',
         'fecha_movimiento' => '',
         'registro_patronal' => '',
-        'salario' => '',
-        'observaciones' => '',
     ];
 
     public string $contractSearch = '';
@@ -127,11 +131,12 @@ class Inicio extends Component
 
         $this->showContractForm = true;
         $this->editingContractId = null;
+        $this->viewingContractId = null;
         $this->contractForm = [
             'trabajador_id' => '',
             'tipo' => '',
-            'fecha_inicio' => '',
-            'fecha_termino' => '',
+            'fecha_registro' => '',
+            'documento' => null,
         ];
         $this->contractWorkerSearch = '';
         $this->resetValidation();
@@ -145,11 +150,12 @@ class Inicio extends Component
 
         $this->showContractForm = true;
         $this->editingContractId = $contract->id;
+        $this->viewingContractId = null;
         $this->contractForm = [
             'trabajador_id' => (string) $contract->trabajador_id,
             'tipo' => $contract->tipo,
-            'fecha_inicio' => $contract->fecha_inicio?->toDateString() ?? '',
-            'fecha_termino' => $contract->fecha_termino?->toDateString() ?? '',
+            'fecha_registro' => $contract->fecha_registro?->toDateString() ?? '',
+            'documento' => null,
         ];
         $this->contractWorkerSearch = trim(
             ($contract->trabajador->nt ?? '').' '.
@@ -170,6 +176,22 @@ class Inicio extends Component
         $this->resetValidation();
     }
 
+    public function showContractDetail(int $contractId): void
+    {
+        $contract = Contrato::query()->findOrFail($contractId);
+        $this->authorize('view', $contract);
+        abort_unless($this->section === 'contratos', 409);
+
+        $this->viewingContractId = $contract->id;
+        $this->showContractForm = false;
+        $this->editingContractId = null;
+    }
+
+    public function closeContractDetail(): void
+    {
+        $this->viewingContractId = null;
+    }
+
     public function saveContract(): void
     {
         abort_unless($this->section === 'contratos' && $this->showContractForm, 409);
@@ -180,20 +202,45 @@ class Inicio extends Component
         $this->authorize($contract ? 'update' : 'create', $contract ?? Contrato::class);
 
         $validated = $this->validate([
-            'contractForm.trabajador_id' => ['required', 'integer', 'exists:trabajadors,id'],
-            'contractForm.tipo' => ['required', 'string', 'max:50'],
-            'contractForm.fecha_inicio' => ['required', 'date'],
-            'contractForm.fecha_termino' => ['nullable', 'date', 'after_or_equal:contractForm.fecha_inicio'],
+            'contractForm.trabajador_id' => [
+                'required',
+                'integer',
+                Rule::exists('trabajadors', 'id')->whereNull('deleted_at'),
+            ],
+            'contractForm.tipo' => ['required', 'string', Rule::in(Contrato::TIPOS)],
+            'contractForm.fecha_registro' => ['required', 'date'],
+            'contractForm.documento' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
         ])['contractForm'];
 
+        $document = $validated['documento'] ?? null;
+        unset($validated['documento']);
+        $attributes = array_intersect_key($validated, array_flip([
+            'trabajador_id',
+            'tipo',
+            'fecha_registro',
+        ]));
+        $oldDocumentPath = $contract?->documento_path;
+
+        if ($document !== null) {
+            $path = $document->store('contratos/documentos', 'local');
+            abort_unless(is_string($path), 500, 'No se pudo almacenar el contrato adjunto.');
+            $attributes['documento_path'] = $path;
+        }
+
         if ($contract) {
-            $contract->update($validated);
+            $contract->update($attributes);
         } else {
-            Contrato::create($validated);
+            Contrato::create($attributes);
+        }
+
+        if ($document !== null && filled($oldDocumentPath)) {
+            Storage::disk('local')->delete($oldDocumentPath);
         }
 
         $this->showContractForm = false;
         $this->editingContractId = null;
+        $this->contractWorkerSearch = '';
+        $this->contractForm['documento'] = null;
         $this->resetValidation();
         session()->flash('status', $contract ? 'Contrato actualizado.' : 'Contrato registrado.');
     }
@@ -208,10 +255,8 @@ class Inicio extends Component
             'trabajador_id' => '',
             'empresa_id' => '',
             'tipo' => '',
-            'fecha_movimiento' => today()->toDateString(),
+            'fecha_movimiento' => '',
             'registro_patronal' => '',
-            'salario' => '',
-            'observaciones' => '',
         ];
         $this->movementWorkerSearch = '';
         $this->resetValidation();
@@ -224,52 +269,33 @@ class Inicio extends Component
         $this->resetValidation();
     }
 
-    public function updatedAffiliationMovementForm(mixed $value, ?string $key = null): void
-    {
-        if ($key !== 'trabajador_id' || ! is_numeric($value)) {
-            return;
-        }
-
-        $worker = Trabajador::query()->find((int) $value);
-        if (! $worker) {
-            return;
-        }
-
-        $history = $worker->historialLaboral()
-            ->latestEffective()
-            ->first()
-            ?? $worker->historialLaboral()->orderByDesc('fecha_inicio')->orderByDesc('id')->first();
-
-        $this->affiliationMovementForm['empresa_id'] = (string) ($worker->empresa_id ?? '');
-        $this->affiliationMovementForm['registro_patronal'] = $history?->registro_patronal ?? '';
-        if ($history !== null && blank($this->affiliationMovementForm['salario'])) {
-            $this->affiliationMovementForm['salario'] = (string) $history->salario_diario;
-        }
-    }
-
     public function saveAffiliationMovement(): void
     {
         $this->authorize('create', MovimientoAfiliatorio::class);
         abort_unless($this->section === 'movimientos-afiliatorios' && $this->showAffiliationMovementForm, 409);
 
         $rules = [
-            'affiliationMovementForm.trabajador_id' => ['required', 'integer', 'exists:trabajadors,id'],
+            'affiliationMovementForm.trabajador_id' => [
+                'required',
+                'integer',
+                Rule::exists('trabajadors', 'id')->whereNull('deleted_at'),
+            ],
             'affiliationMovementForm.empresa_id' => ['required', 'integer', 'exists:empresas,id'],
             'affiliationMovementForm.tipo' => ['required', 'string', Rule::in(MovimientoAfiliatorio::TIPOS)],
             'affiliationMovementForm.fecha_movimiento' => ['required', 'date'],
             'affiliationMovementForm.registro_patronal' => ['nullable', 'string', 'max:100'],
-            'affiliationMovementForm.salario' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
-            'affiliationMovementForm.observaciones' => ['nullable', 'string', 'max:2000'],
         ];
 
         $validated = $this->validate($rules)['affiliationMovementForm'];
-        if ($validated['tipo'] === 'Modificación salarial' && blank($validated['salario'])) {
-            throw ValidationException::withMessages([
-                'affiliationMovementForm.salario' => 'El salario es obligatorio para una modificación salarial.',
-            ]);
-        }
+        $attributes = array_intersect_key($validated, array_flip([
+            'trabajador_id',
+            'empresa_id',
+            'tipo',
+            'fecha_movimiento',
+            'registro_patronal',
+        ]));
 
-        MovimientoAfiliatorio::create($validated);
+        MovimientoAfiliatorio::create($attributes);
         $this->showAffiliationMovementForm = false;
         $this->movementWorkerSearch = '';
         $this->resetValidation();
@@ -315,6 +341,7 @@ class Inicio extends Component
         $this->showTerminationForm = false;
         $this->showSalaryForm = false;
         $this->showContractForm = false;
+        $this->viewingContractId = null;
         $this->showAffiliationMovementForm = false;
         $this->editingContractId = null;
         $this->salaryHistoryId = null;
@@ -697,10 +724,19 @@ class Inicio extends Component
                             ->orWhere('apellido_materno', 'like', '%'.$this->contractSearch.'%'),
                     );
                 })
-                ->orderByDesc('fecha_inicio')
+                ->orderByDesc('fecha_registro')
                 ->orderByDesc('id')
                 ->paginate($perPage, ['*'], 'contractsPage')
             : null;
+
+        $selectedContract = $this->viewingContractId !== null
+            && $this->section === 'contratos'
+            && $user->can('viewAny', Contrato::class)
+                ? Contrato::query()->with('trabajador')->findOrFail($this->viewingContractId)
+                : null;
+        if ($selectedContract !== null) {
+            $this->authorize('view', $selectedContract);
+        }
 
         $affiliationMovements = $this->section === 'movimientos-afiliatorios' && $user->can('viewAny', MovimientoAfiliatorio::class)
             ? MovimientoAfiliatorio::query()
@@ -789,6 +825,7 @@ class Inicio extends Component
             'incapacities' => $incapacities,
             'incapacityHistory' => $incapacityHistory,
             'contracts' => $contracts,
+            'selectedContract' => $selectedContract,
             'affiliationMovements' => $affiliationMovements,
             'empresas' => Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social', 'rfc']),
             'contractWorkers' => filled($this->contractWorkerSearch)

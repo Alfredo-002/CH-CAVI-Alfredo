@@ -107,36 +107,60 @@
                 @endif
 
                 @if ($records && in_array($section, ['historial-laboral', 'vacaciones', 'incapacidades', 'contratos', 'movimientos-afiliatorios', 'cursos', 'sanciones', 'contactos-emergencia', 'escolaridad', 'dependientes-familiares', 'evaluaciones-clinicas', 'evaluaciones-psicologicas', 'equipo-asignado', 'epp-asignado'], true))
-                    <div class="mt-5 space-y-3">
-                        @foreach ($records as $record)
-                            <article class="rounded-2xl border border-slate-100 bg-slate-50 p-4">
-                                <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                    @foreach ($recordColumns as $label => $field)
-                                        <div>
-                                            <dt class="text-xs font-black uppercase tracking-wider text-slate-400">{{ $label }}</dt>
-                                            <dd class="mt-1.5 text-sm font-semibold text-slate-900">
-                                                @if ($section === 'cursos' && $field === 'constancia_path')
-                                                    @if (filled($record->constancia_path) && auth()->user()->can('view', $record))
-                                                        <a href="{{ route('cursos.constancia', $record) }}" target="_blank" rel="noopener" class="font-bold text-red-900 underline hover:text-red-700">Ver constancia</a>
+                    @if ($section === 'movimientos-afiliatorios')
+                        @if ($records->isEmpty())
+                            <p class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
+                                No hay movimientos afiliatorios registrados
+                            </p>
+                        @else
+                            <div class="mt-5 space-y-4">
+                                @foreach ($records as $record)
+                                    @include('components.affiliation-movement-card', [
+                                        'movement' => $record,
+                                        'worker' => $trabajador,
+                                        'wireKey' => 'global-movement-'.$record->id,
+                                    ])
+                                @endforeach
+                            </div>
+                        @endif
+                    @else
+                        <div class="mt-5 space-y-3">
+                            @foreach ($records as $record)
+                                <article class="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                                    <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        @foreach ($recordColumns as $label => $field)
+                                            <div>
+                                                <dt class="text-xs font-black uppercase tracking-wider text-slate-400">{{ $label }}</dt>
+                                                <dd class="mt-1.5 text-sm font-semibold text-slate-900">
+                                                    @if ($section === 'cursos' && $field === 'constancia_path')
+                                                        @if (filled($record->constancia_path) && auth()->user()->can('view', $record))
+                                                            <a href="{{ route('cursos.constancia', $record) }}" target="_blank" rel="noopener" class="font-bold text-red-900 underline hover:text-red-700">Ver constancia</a>
+                                                        @else
+                                                            —
+                                                        @endif
+                                                    @elseif ($section === 'sanciones' && $field === 'adjunto')
+                                                        @if (filled($record->adjunto) && auth()->user()->can('view', $record))
+                                                            <a href="{{ route('sanciones.adjunto', $record) }}" target="_blank" rel="noopener" class="font-bold text-red-900 underline hover:text-red-700">Ver documento</a>
+                                                        @else
+                                                            —
+                                                        @endif
+                                                    @elseif ($section === 'contratos' && $field === 'documento_path')
+                                                        @if (filled($record->documento_path) && auth()->user()->can('view', $record))
+                                                            <a href="{{ route('contratos.documento', $record) }}" target="_blank" rel="noopener" class="font-bold text-red-900 underline hover:text-red-700">Ver contrato</a>
+                                                        @else
+                                                            —
+                                                        @endif
                                                     @else
-                                                        —
+                                                        {{ $this->formatValue(data_get($record, $field)) }}
                                                     @endif
-                                                @elseif ($section === 'sanciones' && $field === 'adjunto')
-                                                    @if (filled($record->adjunto) && auth()->user()->can('view', $record))
-                                                        <a href="{{ route('sanciones.adjunto', $record) }}" target="_blank" rel="noopener" class="font-bold text-red-900 underline hover:text-red-700">Ver documento</a>
-                                                    @else
-                                                        —
-                                                    @endif
-                                                @else
-                                                    {{ $this->formatValue(data_get($record, $field)) }}
-                                                @endif
-                                            </dd>
-                                        </div>
-                                    @endforeach
-                                </dl>
-                            </article>
-                        @endforeach
-                    </div>
+                                                </dd>
+                                            </div>
+                                        @endforeach
+                                    </dl>
+                                </article>
+                            @endforeach
+                        </div>
+                    @endif
                     @if (method_exists($records, 'links'))
                         <div class="mt-5">{{ $records->links() }}</div>
                     @endif

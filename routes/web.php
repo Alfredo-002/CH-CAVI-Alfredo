@@ -17,6 +17,7 @@ use App\Livewire\ConsultaGlobal\Expediente as ConsultaGlobalExpediente;
 use App\Livewire\ConsultaGlobal\Equipo as ConsultaGlobalEquipo;
 use App\Livewire\Reportes\Generador as ReportesGenerador;
 use App\Http\Controllers\CursoController;
+use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\SancionController;
 use Illuminate\Support\Facades\Route;
 
@@ -44,6 +45,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/cursos/{curso}/constancia', [CursoController::class, 'constancia'])
         ->name('cursos.constancia');
+
+    Route::get('/contratos/{contrato}/documento', [ContratoController::class, 'documento'])
+        ->name('contratos.documento');
 
     Route::get('/sanciones/{sancion}/adjunto', [SancionController::class, 'documento'])
         ->name('sanciones.adjunto');

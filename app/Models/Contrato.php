@@ -11,8 +11,13 @@ class Contrato extends Model
     use SoftDeletes;
 
     public const TIPOS = [
-        'Indeterminado',
-        'Temporal',
+        'Obra determinada',
+        'Período de prueba',
+        'Tiempo determinado',
+        'Período de inducción',
+        'Anexo de contrato',
+        'BASE',
+        'Trabajo eventual',
     ];
 
     protected $table = 'contratos';
@@ -22,6 +27,8 @@ class Contrato extends Model
         'tipo',
         'fecha_inicio',
         'fecha_termino',
+        'fecha_registro',
+        'documento_path',
     ];
 
     protected function casts(): array
@@ -29,6 +36,7 @@ class Contrato extends Model
         return [
             'fecha_inicio' => 'date',
             'fecha_termino' => 'date',
+            'fecha_registro' => 'date',
         ];
     }
 

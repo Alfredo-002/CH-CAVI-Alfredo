@@ -223,7 +223,15 @@ class ApiResourcesCrudTest extends TestCase
             $updatedField => $databaseValue,
         ]);
 
-        $this->deleteJson("{$uri}/{$model->id}")->assertNoContent();
+        $deletion = $this->deleteJson("{$uri}/{$model->id}");
+        if ($resource === 'contratos') {
+            $deletion->assertStatus(405);
+            $this->assertDatabaseHas($model->getTable(), ['id' => $model->id]);
+
+            return;
+        }
+
+        $deletion->assertNoContent();
 
         if (in_array(
             SoftDeletes::class,
@@ -294,9 +302,8 @@ class ApiResourcesCrudTest extends TestCase
             ],
             'contratos' => [
                 'trabajador_id' => $this->worker()->id,
-                'tipo' => 'Indeterminado',
-                'fecha_inicio' => '2026-01-01',
-                'fecha_termino' => '2026-12-31',
+                'tipo' => 'Obra determinada',
+                'fecha_registro' => '2026-01-01',
             ],
             'incapacidades' => [
                 'trabajador_id' => $this->worker()->id,
@@ -456,7 +463,8 @@ class ApiResourcesCrudTest extends TestCase
             'departamentos', 'estados-civiles', 'gerencias', 'obras', 'parentescos', 'puestos',
             'tipos-usuario' => ['nombre' => 'Actualizado API'],
             'vacaciones' => ['tipo' => 'Tipo actualizado'],
-            'contratos', 'incapacidades' => ['tipo' => 'Tipo actualizado'],
+            'contratos' => ['tipo' => 'BASE'],
+            'incapacidades' => ['tipo' => 'Tipo actualizado'],
             'psicologias' => ['inteligencia' => 'Actualizada'],
             'clinicos' => ['tipo_examen' => 'Seguimiento'],
             'escolaridades' => ['escolaridad' => 'Posgrado'],

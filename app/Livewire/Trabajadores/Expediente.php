@@ -618,6 +618,9 @@ class Expediente extends Component
             } elseif ($this->section === 'historial-laboral') {
                 $relation->orderByDesc('fecha_inicio')
                     ->orderByDesc('id');
+            } elseif ($this->section === 'contratos' && auth()->user()->gerencia?->nombre === 'Nóminas') {
+                $relation->orderByDesc('fecha_registro')
+                    ->orderByDesc('id');
             } elseif ($this->section === 'movimientos-afiliatorios') {
                 $relation->orderByDesc('fecha_movimiento')
                     ->orderByDesc('id');
@@ -626,6 +629,7 @@ class Expediente extends Component
             }
 
             $records = $this->section === 'historial-laboral'
+                || ($this->section === 'contratos' && auth()->user()->gerencia?->nombre === 'Nóminas')
                 ? $relation->get()
                 : $relation->paginate(10);
             $recordColumns = $definition['columns'];

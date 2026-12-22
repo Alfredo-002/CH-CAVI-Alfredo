@@ -9,11 +9,13 @@ use App\Models\EquipoSeguridad;
 use App\Models\EquipoAsignado;
 use App\Models\EquipoElectronico;
 use App\Models\EppAsignado;
+use App\Models\Empresa;
 use App\Models\EstadoCivil;
 use App\Models\Gerencia;
 use App\Models\GerenciaTrabajador;
 use App\Models\HistorialTrabajador;
 use App\Models\InventarioEpp;
+use App\Models\MovimientoAfiliatorio;
 use App\Models\Parentesco;
 use App\Models\Departamento;
 use App\Models\Obra;
@@ -451,6 +453,81 @@ class TrabajadorExpedienteTest extends TestCase
         $component->call('gotoPage', 2)
             ->assertSee('Indeterminado')
             ->assertDontSee('Temporal 10');
+    }
+
+    public function test_nominas_worker_expediente_shows_affiliation_movement_cards_and_history(): void
+    {
+        $workerCompany = Empresa::query()->create([
+            'razon_social' => 'Empresa actual de prueba',
+            'rfc' => 'EAC010101ABC',
+            'dom_fiscal' => 'Domicilio actual',
+        ]);
+        $historicalCompany = Empresa::query()->create([
+            'razon_social' => 'Empresa histórica del movimiento',
+            'rfc' => 'EHM010101ABC',
+            'dom_fiscal' => 'Domicilio histórico',
+        ]);
+        $worker = Trabajador::factory()->create([
+            'nt' => 'NT-NOMINAS-MOV-01',
+            'nombre' => 'Trabajador',
+            'apellido_paterno' => 'De Prueba',
+            'empresa_id' => $workerCompany->id,
+        ]);
+
+        foreach (range(0, 10) as $daysAgo) {
+            $worker->movimientosAfiliatorios()->create([
+                'empresa_id' => $historicalCompany->id,
+                'tipo' => $daysAgo % 2 === 0 ? 'Alta' : 'Baja',
+                'fecha_movimiento' => today()->subDays($daysAgo)->toDateString(),
+                'registro_patronal' => 'RP-NOM-'.$daysAgo,
+                'salario' => '1500.00',
+                'observaciones' => 'Dato histórico reservado',
+            ]);
+        }
+
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Nóminas');
+        $component = Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'movimientos-afiliatorios')
+            ->assertSee('Movimientos afiliatorios')
+            ->assertSee('Movimiento afiliatorio: Alta')
+            ->assertSee('NT del trabajador')
+            ->assertSee('NT-NOMINAS-MOV-01')
+            ->assertSee('Trabajador De Prueba')
+            ->assertSee('Empresa histórica del movimiento')
+            ->assertDontSee('Empresa actual de prueba')
+            ->assertSee('Registro patronal')
+            ->assertSee('Fecha del movimiento')
+            ->assertSee('RP-NOM-0')
+            ->assertDontSee('RFC')
+            ->assertDontSee('Salario')
+            ->assertDontSee('Observaciones')
+            ->assertDontSee('Editar')
+            ->assertDontSee('<table', false);
+
+        $html = $component->html();
+        $movementCardsHtml = substr($html, strpos($html, 'NT del trabajador'));
+        $this->assertStringNotContainsString('overflow-x-auto', $movementCardsHtml);
+        $this->assertSame(10, substr_count($html, '<article'));
+        $this->assertStringContainsString('lg:grid-cols-2', $html);
+        $this->assertStringContainsString('bg-emerald-100', $html);
+        $this->assertStringContainsString('bg-rose-100', $html);
+
+        $component->call('gotoPage', 2)
+            ->assertSee('RP-NOM-10')
+            ->assertSee('Empresa histórica del movimiento');
+    }
+
+    public function test_nominas_worker_expediente_shows_empty_affiliation_movement_state(): void
+    {
+        $worker = Trabajador::factory()->create();
+        $user = $this->userWithRole(User::TIPO_ADMINISTRADOR, 'Nóminas');
+
+        Livewire::actingAs($user)
+            ->test(Expediente::class, ['trabajador' => $worker])
+            ->call('selectSection', 'movimientos-afiliatorios')
+            ->assertSee('No hay movimientos afiliatorios registrados')
+            ->assertDontSee('<article', false);
     }
 
     public function test_recruitment_directory_links_back_to_recruitment_and_keeps_new_worker_action(): void

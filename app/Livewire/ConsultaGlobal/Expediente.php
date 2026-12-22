@@ -132,10 +132,6 @@ class Expediente extends Component
         $details = [];
         $records = null;
         $recordColumns = $definition['columns'];
-        if ($this->section === 'movimientos-afiliatorios'
-            && ! $user->can('viewAny', HistorialTrabajador::class)) {
-            unset($recordColumns['Salario']);
-        }
 
         if ($this->section === 'datos-generales') {
             $this->trabajador->loadMissing('empresa');
@@ -533,10 +529,9 @@ class Expediente extends Component
                 'model' => Contrato::class,
                 'relation' => 'contratos',
                 'columns' => [
-                    'Tipo' => 'tipo',
-                    'Inicio' => 'fecha_inicio',
-                    'Término' => 'fecha_termino',
-                    'Vigencia' => 'estado_vigencia',
+                    'Tipo de contrato' => 'tipo',
+                    'Fecha de registro' => 'fecha_registro',
+                    'Documento adjunto' => 'documento_path',
                 ],
                 'with' => [],
             ],
@@ -545,13 +540,10 @@ class Expediente extends Component
                 'model' => MovimientoAfiliatorio::class,
                 'relation' => 'movimientosAfiliatorios',
                 'columns' => [
-                    'Fecha' => 'fecha_movimiento',
-                    'Tipo' => 'tipo',
+                    'Tipo de movimiento' => 'tipo',
                     'Empresa' => 'empresa.razon_social',
-                    'RFC' => 'empresa.rfc',
                     'Registro patronal' => 'registro_patronal',
-                    'Salario' => 'salario',
-                    'Observaciones' => 'observaciones',
+                    'Fecha del movimiento' => 'fecha_movimiento',
                 ],
                 'with' => ['empresa'],
             ],

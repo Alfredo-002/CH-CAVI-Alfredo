@@ -13,9 +13,6 @@ class MovimientoAfiliatorio extends Model
     public const TIPOS = [
         'Alta',
         'Baja',
-        'Modificación salarial',
-        'Reingreso',
-        'Cambio de empresa',
     ];
 
     protected $table = 'movimientos_afiliatorios';

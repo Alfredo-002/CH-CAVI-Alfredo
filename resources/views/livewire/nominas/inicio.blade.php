@@ -300,9 +300,9 @@
                     @if ($showContractForm)
                         <section class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
                             <h2 class="text-lg font-black text-slate-950">{{ $editingContractId ? 'Actualizar contrato' : 'Nuevo contrato' }}</h2>
-                            <div class="mt-4 grid gap-4 md:grid-cols-2">
+                            <div class="mt-4 grid gap-4">
                                 <div class="md:col-span-2">
-                                    <label class="text-xs font-bold uppercase text-slate-500">Trabajador</label>
+                                    <label class="text-xs font-bold uppercase text-slate-500">Trabajador *</label>
                                     <div class="relative mt-1">
                                         <input type="search" wire:model.live="contractWorkerSearch" placeholder="Buscar por nombre, apellidos o NT..." class="w-full rounded-xl border-slate-200 pr-10">
                                         <span class="pointer-events-none absolute right-3 top-3 text-slate-400">🔍</span>
@@ -320,22 +320,78 @@
                                     @endif
                                     @error('contractForm.trabajador_id') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
                                 </div>
-                                <div><label class="text-xs font-bold uppercase text-slate-500">Tipo de contrato</label><select wire:model="contractForm.tipo" class="mt-1 w-full rounded-xl border-slate-200"><option value="">Seleccione...</option>@foreach (\App\Models\Contrato::TIPOS as $tipo)<option value="{{ $tipo }}">{{ $tipo }}</option>@endforeach</select>@error('contractForm.tipo') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
-                                <div><label class="text-xs font-bold uppercase text-slate-500">Fecha de inicio</label><input type="date" wire:model="contractForm.fecha_inicio" class="mt-1 w-full rounded-xl border-slate-200">@error('contractForm.fecha_inicio') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
-                                <div><label class="text-xs font-bold uppercase text-slate-500">Fecha de término</label><input type="date" wire:model="contractForm.fecha_termino" class="mt-1 w-full rounded-xl border-slate-200">@error('contractForm.fecha_termino') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
+                                <div>
+                                    <label class="text-xs font-bold uppercase text-slate-500">Tipo de contrato *</label>
+                                    <select wire:model="contractForm.tipo" required class="mt-1 w-full rounded-xl border-slate-200">
+                                        <option value="">Seleccione...</option>
+                                        @foreach (\App\Models\Contrato::TIPOS as $tipo)
+                                            <option value="{{ $tipo }}">{{ $tipo }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('contractForm.tipo') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label class="text-xs font-bold uppercase text-slate-500">Fecha de registro *</label>
+                                    <input type="date" wire:model="contractForm.fecha_registro" required class="mt-1 w-full rounded-xl border-slate-200">
+                                    @error('contractForm.fecha_registro') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label class="text-xs font-bold uppercase text-slate-500">Adjuntar contrato</label>
+                                    <input type="file" wire:model="contractForm.documento" accept=".pdf,.jpg,.jpeg,.png" class="mt-1 w-full rounded-xl border-slate-200">
+                                    <p class="mt-1 text-xs text-slate-500">PDF, JPG o PNG; máximo 20 MB.</p>
+                                    @error('contractForm.documento') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
+                                    <span wire:loading wire:target="contractForm.documento" class="mt-1 block text-sm text-slate-500">Subiendo contrato…</span>
+                                </div>
                             </div>
                             <div class="mt-5 flex gap-3"><button type="button" wire:click="saveContract" class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white">Guardar</button><button type="button" wire:click="cancelContractForm" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700">Cancelar</button></div>
                         </section>
                     @endif
                     <div class="mt-6 overflow-x-auto rounded-2xl border border-slate-200">
-                        <table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">NT</th><th class="px-4 py-3">Trabajador</th><th class="px-4 py-3">Tipo</th><th class="px-4 py-3">Inicio</th><th class="px-4 py-3">Término</th><th class="px-4 py-3">Vigencia</th><th class="px-4 py-3">Acciones</th></tr></thead><tbody class="divide-y">
+                        <table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">NT</th><th class="px-4 py-3">Trabajador</th><th class="px-4 py-3">Tipo</th><th class="px-4 py-3">Fecha registro</th><th class="px-4 py-3">Acciones</th></tr></thead><tbody class="divide-y">
                             @forelse ($contracts as $contract)
-                                <tr wire:key="contract-{{ $contract->id }}"><td class="px-4 py-3">{{ $contract->trabajador?->nt }}</td><td class="px-4 py-3 font-semibold">{{ $contract->trabajador?->nombre }} {{ $contract->trabajador?->apellido_paterno }} {{ $contract->trabajador?->apellido_materno }}</td><td class="px-4 py-3">{{ $contract->tipo }}</td><td class="px-4 py-3">{{ $contract->fecha_inicio?->format('d/m/Y') }}</td><td class="px-4 py-3">{{ $contract->fecha_termino?->format('d/m/Y') ?? 'Indefinido' }}</td><td class="px-4 py-3">{{ $contract->estado_vigencia }}</td><td class="px-4 py-3">@can('update', $contract)<button type="button" wire:click="editContract({{ $contract->id }})" class="text-xs font-bold text-red-800">Actualizar</button>@endcan</td></tr>
+                                <tr wire:key="contract-{{ $contract->id }}">
+                                    <td class="px-4 py-3">{{ $contract->trabajador?->nt }}</td>
+                                    <td class="px-4 py-3 font-semibold">{{ $contract->trabajador?->nombre }} {{ $contract->trabajador?->apellido_paterno }} {{ $contract->trabajador?->apellido_materno }}</td>
+                                    <td class="px-4 py-3">{{ $contract->tipo }}</td>
+                                    <td class="px-4 py-3">{{ $contract->fecha_registro?->format('d/m/Y') ?? '—' }}</td>
+                                    <td class="px-4 py-3">
+                                        <div class="flex flex-wrap gap-3">
+                                            @can('view', $contract)
+                                                <button type="button" wire:click="showContractDetail({{ $contract->id }})" class="text-xs font-bold text-slate-700">Ver detalle</button>
+                                                @if (filled($contract->documento_path))
+                                                    <a href="{{ route('contratos.documento', $contract) }}" target="_blank" rel="noopener" class="text-xs font-bold text-red-800">Ver contrato</a>
+                                                @endif
+                                            @endcan
+                                            @can('update', $contract)
+                                                <button type="button" wire:click="editContract({{ $contract->id }})" class="text-xs font-bold text-red-800">Editar</button>
+                                            @endcan
+                                        </div>
+                                    </td>
+                                </tr>
                             @empty
-                                <tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">No hay contratos registrados.</td></tr>
+                                <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No hay contratos registrados.</td></tr>
                             @endforelse
                         </tbody></table>
                     </div>
+                    @if ($selectedContract)
+                        <section role="dialog" aria-modal="true" aria-labelledby="contract-detail-title" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                            <div class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl">
+                                <div class="flex items-start justify-between gap-4">
+                                    <h2 id="contract-detail-title" class="text-lg font-black text-slate-950">Detalle del contrato</h2>
+                                    <button type="button" wire:click="closeContractDetail" class="text-sm font-bold text-slate-600">Cerrar</button>
+                                </div>
+                                <dl class="mt-5 grid gap-4 sm:grid-cols-2">
+                                    <div><dt class="text-xs font-bold uppercase text-slate-500">Trabajador</dt><dd class="mt-1 text-sm font-semibold">{{ $selectedContract->trabajador?->nombre }} {{ $selectedContract->trabajador?->apellido_paterno }} {{ $selectedContract->trabajador?->apellido_materno }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-slate-500">NT</dt><dd class="mt-1 text-sm font-semibold">{{ $selectedContract->trabajador?->nt ?? '—' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-slate-500">Tipo de contrato</dt><dd class="mt-1 text-sm font-semibold">{{ $selectedContract->tipo }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-slate-500">Fecha de registro</dt><dd class="mt-1 text-sm font-semibold">{{ $selectedContract->fecha_registro?->format('d/m/Y') ?? '—' }}</dd></div>
+                                </dl>
+                                @if (filled($selectedContract->documento_path))
+                                    <a href="{{ route('contratos.documento', $selectedContract) }}" target="_blank" rel="noopener" class="mt-5 inline-flex rounded-lg bg-red-900 px-4 py-2 text-sm font-bold text-white">Ver contrato</a>
+                                @endif
+                            </div>
+                        </section>
+                    @endif
                     <div class="mt-4">{{ $contracts->links() }}</div>
                 @endif
 
@@ -361,24 +417,26 @@
                                     @endif
                                     @error('affiliationMovementForm.trabajador_id') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
                                 </div>
-                                <div><label class="text-xs font-bold uppercase text-slate-500">Empresa</label><select wire:model="affiliationMovementForm.empresa_id" class="mt-1 w-full rounded-xl border-slate-200"><option value="">Seleccione...</option>@foreach ($empresas as $empresa)<option value="{{ $empresa->id }}">{{ $empresa->razon_social }} · {{ $empresa->rfc }}</option>@endforeach</select>@error('affiliationMovementForm.empresa_id') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
-                                <div><label class="text-xs font-bold uppercase text-slate-500">Tipo de movimiento</label><select wire:model="affiliationMovementForm.tipo" class="mt-1 w-full rounded-xl border-slate-200"><option value="">Seleccione...</option>@foreach (\App\Models\MovimientoAfiliatorio::TIPOS as $tipo)<option value="{{ $tipo }}">{{ $tipo }}</option>@endforeach</select>@error('affiliationMovementForm.tipo') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
-                                <div><label class="text-xs font-bold uppercase text-slate-500">Fecha del movimiento</label><input type="date" wire:model="affiliationMovementForm.fecha_movimiento" class="mt-1 w-full rounded-xl border-slate-200">@error('affiliationMovementForm.fecha_movimiento') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
+                                <div><label class="text-xs font-bold uppercase text-slate-500">Empresa *</label><select wire:model="affiliationMovementForm.empresa_id" required class="mt-1 w-full rounded-xl border-slate-200"><option value="">Seleccione...</option>@foreach ($empresas as $empresa)<option value="{{ $empresa->id }}">{{ $empresa->razon_social }} · {{ $empresa->rfc }}</option>@endforeach</select>@error('affiliationMovementForm.empresa_id') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
+                                <div><label class="text-xs font-bold uppercase text-slate-500">Tipo de movimiento *</label><select wire:model="affiliationMovementForm.tipo" required class="mt-1 w-full rounded-xl border-slate-200"><option value="">Seleccione...</option>@foreach (\App\Models\MovimientoAfiliatorio::TIPOS as $tipo)<option value="{{ $tipo }}">{{ $tipo }}</option>@endforeach</select>@error('affiliationMovementForm.tipo') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
+                                <div><label class="text-xs font-bold uppercase text-slate-500">Fecha del movimiento *</label><input type="date" wire:model="affiliationMovementForm.fecha_movimiento" required class="mt-1 w-full rounded-xl border-slate-200">@error('affiliationMovementForm.fecha_movimiento') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
                                 <div><label class="text-xs font-bold uppercase text-slate-500">Registro patronal</label><input type="text" wire:model="affiliationMovementForm.registro_patronal" class="mt-1 w-full rounded-xl border-slate-200">@error('affiliationMovementForm.registro_patronal') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
-                                <div><label class="text-xs font-bold uppercase text-slate-500">Salario</label><input type="number" step="0.01" wire:model="affiliationMovementForm.salario" class="mt-1 w-full rounded-xl border-slate-200">@error('affiliationMovementForm.salario') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror</div>
-                                <div class="md:col-span-2"><label class="text-xs font-bold uppercase text-slate-500">Observaciones</label><textarea wire:model="affiliationMovementForm.observaciones" rows="3" class="mt-1 w-full rounded-xl border-slate-200"></textarea></div>
                             </div>
                             <div class="mt-5 flex gap-3"><button type="button" wire:click="saveAffiliationMovement" class="rounded-xl bg-red-900 px-5 py-3 text-sm font-bold text-white">Guardar</button><button type="button" wire:click="cancelAffiliationMovementForm" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700">Cancelar</button></div>
                         </section>
                     @endif
-                    <div class="mt-6 overflow-x-auto rounded-2xl border border-slate-200">
-                        <table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">NT</th><th class="px-4 py-3">Trabajador</th><th class="px-4 py-3">Tipo</th><th class="px-4 py-3">Empresa</th><th class="px-4 py-3">RFC</th><th class="px-4 py-3">Registro patronal</th><th class="px-4 py-3">Salario</th></tr></thead><tbody class="divide-y">
-                            @forelse ($affiliationMovements as $movement)
-                                <tr wire:key="movement-{{ $movement->id }}"><td class="px-4 py-3">{{ $movement->fecha_movimiento?->format('d/m/Y') }}</td><td class="px-4 py-3">{{ $movement->trabajador?->nt }}</td><td class="px-4 py-3 font-semibold">{{ $movement->trabajador?->nombre }} {{ $movement->trabajador?->apellido_paterno }}</td><td class="px-4 py-3">{{ $movement->tipo }}</td><td class="px-4 py-3">{{ $movement->empresa?->razon_social }}</td><td class="px-4 py-3">{{ $movement->empresa?->rfc }}</td><td class="px-4 py-3">{{ $movement->registro_patronal ?? '—' }}</td><td class="px-4 py-3">{{ $movement->salario !== null ? '$'.number_format((float) $movement->salario, 2) : '—' }}</td></tr>
-                            @empty
-                                <tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">No hay movimientos afiliatorios registrados.</td></tr>
-                            @endforelse
-                        </tbody></table>
+                    <div class="mt-6 space-y-4">
+                        @forelse ($affiliationMovements as $movement)
+                            @include('components.affiliation-movement-card', [
+                                'movement' => $movement,
+                                'worker' => $movement->trabajador,
+                                'wireKey' => 'payroll-movement-'.$movement->id,
+                            ])
+                        @empty
+                            <p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-500">
+                                No hay movimientos afiliatorios registrados.
+                            </p>
+                        @endforelse
                     </div>
                     <div class="mt-4">{{ $affiliationMovements->links() }}</div>
                 @endif
